@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.WezMobile" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/accent_cyan</item>
+        <item name="colorOnPrimary">@color/ink_on_accent</item>
+        <item name="colorSecondary">@color/accent_cyan</item>
+        <item name="colorOnSecondary">@color/ink_on_accent</item>
+        <item name="colorSurface">@color/obsidian_surface</item>
+        <item name="colorOnSurface">@color/ink_primary</item>
+        <item name="colorSurfaceVariant">@color/obsidian_modal</item>
+        <item name="colorOnSurfaceVariant">@color/ink_muted</item>
+        <item name="colorSurfaceContainer">@color/obsidian_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/obsidian_modal</item>
+        <item name="colorSurfaceContainerHighest">@color/obsidian_active_fill</item>
+        <item name="colorOutline">@color/obsidian_border</item>
+        <item name="colorOutlineVariant">@color/obsidian_border</item>
+        <item name="colorError">@color/status_crimson</item>
+        <item name="android:windowBackground">@color/obsidian_canvas</item>
+        <item name="android:statusBarColor">@color/obsidian_canvas</item>
+        <item name="android:navigationBarColor">@color/obsidian_oled</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:textColorPrimary">@color/ink_primary</item>
+        <item name="android:textColorSecondary">@color/ink_muted</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.WezMobile.AlertDialog</item>
+    </style>
+
+    <style name="ThemeOverlay.WezMobile.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="android:background">@color/obsidian_modal</item>
+        <item name="colorSurface">@color/obsidian_modal</item>
+        <item name="colorSurfaceContainerHigh">@color/obsidian_modal</item>
+        <item name="colorPrimary">@color/accent_cyan</item>
+        <item name="colorOnSurface">@color/ink_primary</item>
+        <item name="colorOnSurfaceVariant">@color/ink_muted</item>
+        <item name="colorOutline">@color/obsidian_border</item>
+    </style>
+</resources>

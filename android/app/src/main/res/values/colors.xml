@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tactical Obsidian Terminal Palette -->
+    <color name="obsidian_oled">#FF000000</color>
+    <color name="obsidian_canvas">#FF0B0E14</color>
+    <color name="obsidian_bar_secondary">#FF0D1117</color>
+    <color name="obsidian_surface">#FF11161F</color>
+    <color name="obsidian_modal">#FF151B26</color>
+    <color name="obsidian_active_fill">#FF1B2432</color>
+    <color name="obsidian_border">#FF232B38</color>
+
+    <color name="ink_primary">#FFE6EDF3</color>
+    <color name="ink_muted">#FF7D8590</color>
+    <color name="ink_on_accent">#FF061014</color>
+
+    <!-- Single Accent: Terminal Cyan -->
+    <color name="accent_cyan">#FF39C5CF</color>
+    <color name="accent_cyan_dim">#FF1E4C52</color>
+
+    <!-- Functional Status Colors -->
+    <color name="status_emerald">#FF3FB950</color>
+    <color name="status_amber">#FFD29922</color>
+    <color name="status_crimson">#FFF85149</color>
+
+    <!-- Legacy aliases kept for compatibility -->
+    <color name="purple_200">#FF39C5CF</color>
+    <color name="purple_500">#FF39C5CF</color>
+    <color name="purple_700">#FF1E4C52</color>
+    <color name="teal_200">#FF39C5CF</color>
+    <color name="teal_700">#FF1E4C52</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFE6EDF3</color>
+</resources>

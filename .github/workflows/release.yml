@@ -1,0 +1,152 @@
+name: Build & Release WezMobile Android
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_NET_RETRY: 5
+      CARGO_HTTP_TIMEOUT: 120
+      CARGO_HTTP_LOW_SPEED_LIMIT: 0
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android SDK Platform 37.0 and NDK 27.3.13750724
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.3.13750724"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
+
+      - name: Grant execute permission for gradlew
+        working-directory: android
+        run: chmod +x gradlew
+
+      - name: Run unit tests
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Decode release keystore (if configured)
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            KEYSTORE_PATH="${RUNNER_TEMP}/release-keystore.jks"
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
+            echo "RELEASE_STORE_FILE=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+            echo "Release signing enabled."
+          else
+            echo "RELEASE_KEYSTORE_BASE64 not set; falling back to debug signing."
+          fi
+
+      - name: Build release APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        working-directory: android
+        run: ./gradlew :app:assembleRelease
+
+      - name: Package APK artifact
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION_TAG="${GITHUB_REF_NAME}"
+          else
+            VERSION_NAME="$(grep -oP 'versionName\s*=\s*"\K[^"]+' android/app/build.gradle.kts)"
+            VERSION_TAG="v${VERSION_NAME}"
+          fi
+          echo "version_tag=${VERSION_TAG}" >> "$GITHUB_OUTPUT"
+          mkdir -p dist
+          APK_NAME="WezMobile-${VERSION_TAG}-android-arm64.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/${APK_NAME}"
+          (cd dist && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+          ls -lh dist
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WezMobile-${{ steps.meta.outputs.version_tag }}-android-arm64
+          path: dist/*
+
+      - name: Generate release notes from README
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          python3 - "${GITHUB_REF_NAME}" <<'PY'
+          import re, sys, pathlib
+
+          tag = sys.argv[1]
+
+          def extract_section(path):
+              text = pathlib.Path(path).read_text(encoding="utf-8")
+              lines = text.splitlines()
+              capturing = False
+              out = []
+              for line in lines:
+                  if line.startswith("### ") and f"`{tag}`" in line:
+                      capturing = True
+                      continue
+                  if capturing and (line.startswith("### ") or line.startswith("## ") or line.strip() == "---"):
+                      break
+                  if capturing:
+                      out.append(line.rstrip())
+              return "\n".join(out).strip()
+
+          zh = extract_section("README.zh-CN.md")
+          en = extract_section("README.md")
+          parts = []
+          if zh:
+              parts.append(f"## 更新内容（{tag}）\n\n{zh}")
+          if en:
+              parts.append(f"## What's New ({tag})\n\n{en}")
+          body = "\n\n---\n\n".join(parts)
+          pathlib.Path("release-notes.md").write_text(body + ("\n" if body else ""), encoding="utf-8")
+          print(body or f"(No README section found for {tag}; falling back to auto-generated notes)")
+          PY
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body_path: release-notes.md
+          generate_release_notes: true
+
+      - name: Clean up temporary keystore
+        if: always() && env.RELEASE_STORE_FILE != ''
+        run: rm -f "$RELEASE_STORE_FILE"

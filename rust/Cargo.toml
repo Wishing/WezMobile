@@ -1,0 +1,23 @@
+[workspace]
+members = [
+    "wezmobile-core",
+    "wezmobile-font",
+    "wezmobile-mux",
+    "wezmobile-android",
+    "wezmobile-ssh",
+]
+exclude = ["vendor/wezterm-client-android"]
+resolver = "2"
+
+[patch."https://github.com/wezterm/wezterm.git"]
+wezterm-ssh = { path = "vendor/wezterm-ssh-android" }
+wezterm-client = { path = "vendor/wezterm-client-android" }
+
+[patch.crates-io]
+dirs-next = { path = "vendor/dirs-next-android" }
+
+[profile.android-dev]
+inherits = "release"
+opt-level = 1
+debug = 1
+strip = "debuginfo"
