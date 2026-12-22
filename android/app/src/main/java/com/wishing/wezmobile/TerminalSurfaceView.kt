@@ -30,6 +30,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
     var onSurfaceGeometryChanged: (() -> Unit)? = null
     var onTerminalTapped: (() -> Unit)? = null
     var onSelectionStarted: (() -> Unit)? = null
+    var onEmptyInputPasteRequested: (() -> Unit)? = null
     var onSelectionChanged: (() -> Unit)? = null
     var onSelectionExitRequested: (() -> Unit)? = null
     var onViewportOffsetChanged: ((Int) -> Unit)? = null
@@ -189,6 +190,15 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
 
                 override fun onLongPress(event: MotionEvent) {
                     if (!nativeSurfaceAttached || forceHistoryGestureActive) return
+                    val inputCtx = NativeBridge.nativeSelectionInputContext(event.x, event.y)
+                    if (inputCtx == 1) {
+                        selectionActive = true
+                        selectionX = event.x
+                        selectionY = event.y
+                        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        onEmptyInputPasteRequested?.invoke()
+                        return
+                    }
                     if (NativeBridge.nativeSelectionStart(event.x, event.y)) {
                         selectionActive = true
                         selectionX = event.x
@@ -493,7 +503,8 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
         }
 
     fun scrollByRowsForSelection(deltaRows: Int) {
-        dispatchScrollRows(deltaRows)
+        val offset = NativeBridge.nativeScrollForSelection(deltaRows)
+        if (offset >= 0) notifyViewportOffset(offset)
     }
 
     fun selectionContentRect(outRect: Rect) {

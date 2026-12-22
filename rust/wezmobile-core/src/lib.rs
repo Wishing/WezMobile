@@ -6,9 +6,11 @@ use wezterm_term::{
     CellAttributes, Intensity, Line, Terminal, TerminalConfiguration, TerminalSize,
 };
 
+mod sanitize;
 mod selection;
 
-pub use selection::{sanitize_terminal_text, CopyMode};
+pub use sanitize::sanitize_terminal_text;
+pub use selection::{CopyMode, InputAreaHit};
 
 pub const UPSTREAM_WEZTERM_REVISION: &str = "d2f3f05b38f26a872f4b0bfbb3d2eaa7bdfc1b0b";
 

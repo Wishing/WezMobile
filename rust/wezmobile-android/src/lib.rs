@@ -21,7 +21,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, LazyLock, Mutex, Once, OnceLock};
 use std::time::{Duration, Instant};
 use wezmobile_core::{
-    android_key_bytes, idle_cat_ansi, CopyMode, TerminalModel, TerminalSnapshot,
+    android_key_bytes, idle_cat_ansi, CopyMode, InputAreaHit, TerminalModel, TerminalSnapshot,
     UPSTREAM_WEZTERM_REVISION,
 };
 use wezmobile_font::{

@@ -393,7 +393,11 @@ impl RuntimeState {
         let Some(pane_id) = self.active_pane_id else {
             return Ok(());
         };
-        if self.last_sent_resize == Some((pane_id, self.size)) {
+        let remote_matches = self.active_pane().is_some_and(|pane| {
+            let dims = pane.get_dimensions();
+            dims.cols == self.size.cols && dims.viewport_rows == self.size.rows
+        });
+        if self.last_sent_resize == Some((pane_id, self.size)) && remote_matches {
             return Ok(());
         }
         self.last_sent_resize = Some((pane_id, self.size));

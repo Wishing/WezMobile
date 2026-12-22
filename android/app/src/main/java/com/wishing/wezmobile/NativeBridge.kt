@@ -37,6 +37,14 @@ internal object NativeBridge {
     @JvmStatic
     external fun nativeScrollByRows(deltaRows: Int): Int
 
+    /** Scrolls while preserving the active selection (shifts handles with viewport). */
+    @JvmStatic
+    external fun nativeScrollForSelection(deltaRows: Int): Int
+
+    /** Returns 0 = outside input box, 1 = empty input box, 2 = non-empty input box. */
+    @JvmStatic
+    external fun nativeSelectionInputContext(x: Float, y: Float): Int
+
     @JvmStatic
     external fun nativeScrollToBottom(): Int
 

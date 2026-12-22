@@ -312,6 +312,7 @@ class MainActivity : AppCompatActivity() {
             terminalKeyboard.readAndConsumeModifiers()
         }
         terminalSurface.onSelectionStarted = { startTerminalSelection() }
+        terminalSurface.onEmptyInputPasteRequested = { selectionController.startPasteOnlyAtCursor() }
         terminalSurface.onSelectionChanged = { selectionController.refreshOverlay() }
         terminalSurface.onSelectionExitRequested = { finishTerminalSelection() }
         terminalSurface.onViewportOffsetChanged = { offset -> updateViewportStatus(offset) }

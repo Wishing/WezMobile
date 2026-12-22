@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import kotlin.math.hypot
 
 /**
@@ -25,7 +26,7 @@ internal class SelectionOverlayView(context: Context) : View(context) {
     private val stemStrokePx = 2f * density
     private val hitRadiusPx = 44f * density
     private val fingerOffsetYPx = 16f * density
-    private val edgeScrollZonePx = 48f * density
+    private val touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = TerminalTheme.CYAN
@@ -46,24 +47,15 @@ internal class SelectionOverlayView(context: Context) : View(context) {
     private var bounds: FloatArray? = null
     private var draggingStartHandle = false
     private var draggingEndHandle = false
+    private var pendingOutsideTap = false
+    private var downX = 0f
+    private var downY = 0f
     private var lastDragX = 0f
     private var lastDragY = 0f
-    private val handler = Handler(Looper.getMainLooper())
 
-    private val edgeScrollRunnable = object : Runnable {
-        override fun run() {
-            if (!draggingStartHandle && !draggingEndHandle) return
-            val deltaRows = when {
-                lastDragY < edgeScrollZonePx -> -1
-                lastDragY > height - edgeScrollZonePx -> 1
-                else -> 0
-            }
-            if (deltaRows != 0) {
-                onEdgeScroll?.invoke(deltaRows)
-                applyHandleDrag(lastDragX, lastDragY)
-                handler.postDelayed(this, EDGE_SCROLL_INTERVAL_MS)
-            }
-        }
+    private val edgeScroller = EdgeAutoScroller(density) { deltaRows ->
+        onEdgeScroll?.invoke(deltaRows)
+        applyHandleDrag(lastDragX, lastDragY)
     }
 
     init {
@@ -83,9 +75,10 @@ internal class SelectionOverlayView(context: Context) : View(context) {
     }
 
     fun hideOverlay() {
-        stopEdgeScroll()
+        edgeScroller.stop()
         draggingStartHandle = false
         draggingEndHandle = false
+        pendingOutsideTap = false
         bounds = null
         visibility = GONE
         invalidate()
@@ -151,24 +144,39 @@ internal class SelectionOverlayView(context: Context) : View(context) {
                         parent?.requestDisallowInterceptTouchEvent(true)
                         true
                     }
-                    else -> false
+                    else -> {
+                        pendingOutsideTap = true
+                        downX = event.x
+                        downY = event.y
+                        true
+                    }
                 }
             }
             MotionEvent.ACTION_MOVE -> {
+                if (pendingOutsideTap && hypot(event.x - downX, event.y - downY) > touchSlopPx) {
+                    pendingOutsideTap = false
+                }
                 if (!draggingStartHandle && !draggingEndHandle) return false
                 lastDragX = event.x
                 lastDragY = event.y
                 applyHandleDrag(event.x, event.y)
-                scheduleEdgeScrollIfNeeded()
+                edgeScroller.update(event.y, height)
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (draggingStartHandle || draggingEndHandle) {
-                    stopEdgeScroll()
+                    edgeScroller.stop()
                     draggingStartHandle = false
                     draggingEndHandle = false
                     parent?.requestDisallowInterceptTouchEvent(false)
                     onSelectionGeometryChanged?.invoke()
+                    return true
+                }
+                if (pendingOutsideTap) {
+                    pendingOutsideTap = false
+                    if (event.actionMasked == MotionEvent.ACTION_UP) {
+                        onDismissRequested?.invoke()
+                    }
                     return true
                 }
             }
@@ -192,26 +200,8 @@ internal class SelectionOverlayView(context: Context) : View(context) {
         }
     }
 
-    private fun scheduleEdgeScrollIfNeeded() {
-        val nearEdge = lastDragY < edgeScrollZonePx || lastDragY > height - edgeScrollZonePx
-        if (nearEdge) {
-            handler.removeCallbacks(edgeScrollRunnable)
-            handler.postDelayed(edgeScrollRunnable, EDGE_SCROLL_INTERVAL_MS)
-        } else {
-            stopEdgeScroll()
-        }
-    }
-
-    private fun stopEdgeScroll() {
-        handler.removeCallbacks(edgeScrollRunnable)
-    }
-
     override fun onDetachedFromWindow() {
-        stopEdgeScroll()
+        edgeScroller.stop()
         super.onDetachedFromWindow()
-    }
-
-    companion object {
-        private const val EDGE_SCROLL_INTERVAL_MS = 90L
     }
 }

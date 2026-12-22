@@ -34,6 +34,7 @@ internal class TerminalSelectionController(
 ) {
     private var actionMode: ActionMode? = null
     private var pendingViewportSaveAfterPermission = false
+    private var pasteOnlyMode = false
 
     init {
         selectionOverlay.onEdgeScroll = { deltaRows ->
@@ -43,31 +44,45 @@ internal class TerminalSelectionController(
             actionMode?.invalidateContentRect()
             actionMode?.invalidate()
         }
+        selectionOverlay.onDismissRequested = {
+            finishSelection()
+        }
     }
 
     private val selectionCallback = object : ActionMode.Callback2() {
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+            if (pasteOnlyMode) {
+                menu.add(0, ACTION_PASTE, 0, R.string.selection_paste)
+                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                return true
+            }
             menu.add(0, ACTION_COPY, 0, R.string.selection_copy)
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             menu.add(0, ACTION_COPY_RAW, 1, R.string.selection_copy_raw)
-                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             menu.add(0, ACTION_EXPAND_LINK, 2, R.string.selection_expand_link)
-                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             menu.add(0, ACTION_PASTE, 3, R.string.selection_paste)
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             menu.add(0, ACTION_SELECT_ALL, 4, R.string.selection_select_all)
-                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-            menu.add(0, ACTION_SAVE, 5, R.string.selection_save)
-                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-            menu.add(0, ACTION_CANCEL, 6, R.string.selection_cancel)
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
             return true
         }
 
         override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
-            menu.findItem(ACTION_PASTE)?.isEnabled = clipboardText() != null
-            menu.findItem(ACTION_EXPAND_LINK)?.isVisible =
-                NativeBridge.nativeSelectionDetectLink() != null
+            val hasClipboard = clipboardText() != null
+            if (pasteOnlyMode) {
+                menu.findItem(ACTION_PASTE)?.isEnabled = hasClipboard
+                return true
+            }
+            val hasLink = NativeBridge.nativeSelectionDetectLink() != null
+            menu.findItem(ACTION_EXPAND_LINK)?.isVisible = hasLink
+            menu.findItem(ACTION_PASTE)?.apply {
+                isVisible = hasClipboard
+                isEnabled = hasClipboard
+            }
+            // Keep at most 4 short buttons so Android never collapses items into the overflow arrow.
+            menu.findItem(ACTION_SELECT_ALL)?.isVisible = !(hasLink && hasClipboard)
             return true
         }
 
@@ -114,6 +129,7 @@ internal class TerminalSelectionController(
 
         override fun onDestroyActionMode(mode: ActionMode) {
             if (actionMode === mode) actionMode = null
+            pasteOnlyMode = false
             selectionOverlay.hideOverlay()
             terminalSurface.clearSelectionMode()
         }
@@ -128,6 +144,7 @@ internal class TerminalSelectionController(
     }
 
     fun startSelection() {
+        pasteOnlyMode = false
         actionMode?.finish()
         actionMode = terminalSurface.startActionMode(
             selectionCallback,
@@ -139,6 +156,20 @@ internal class TerminalSelectionController(
         } else {
             selectionOverlay.refreshBounds()
             onStatusMessage(activity.getString(R.string.selection_mode_active))
+        }
+    }
+
+    fun startPasteOnlyAtCursor() {
+        pasteOnlyMode = true
+        selectionOverlay.hideOverlay()
+        actionMode?.finish()
+        actionMode = terminalSurface.startActionMode(
+            selectionCallback,
+            ActionMode.TYPE_FLOATING,
+        )
+        if (actionMode == null) {
+            pasteOnlyMode = false
+            terminalSurface.clearSelectionMode()
         }
     }
 

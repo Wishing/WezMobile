@@ -468,6 +468,66 @@ pub(crate) fn scroll_viewport_to_bottom() -> Result<usize> {
     scroll_viewport(-(isize::try_from(offset).unwrap_or(isize::MAX)))
 }
 
+/// Scrolls the viewport while preserving the active selection by shifting its
+/// row indices with the viewport delta (used by selection edge auto-scrolling).
+pub(crate) fn scroll_viewport_preserving_selection(delta_rows: isize) -> Result<usize> {
+    let changed = VIEW_INTERACTION.with(|interaction| {
+        let mut interaction = interaction.borrow_mut();
+        if delta_rows == 0 {
+            return false;
+        }
+        let Some(last) = LAST_VIEW_SNAPSHOT.with(|last| last.borrow().clone()) else {
+            return false;
+        };
+        let live_top = last
+            .viewport_top
+            .saturating_add(isize::try_from(last.viewport_offset).unwrap_or(isize::MAX));
+        let oldest_top = live_top
+            .saturating_sub(isize::try_from(last.max_viewport_offset).unwrap_or(isize::MAX));
+        let anchor_top = interaction.pinned_top.unwrap_or(last.viewport_top);
+        let next_top = anchor_top
+            .saturating_sub(delta_rows)
+            .clamp(oldest_top, live_top);
+        let next_offset = usize::try_from(live_top - next_top).unwrap_or(0);
+        let next_pinned = if next_offset > 0 {
+            Some(next_top)
+        } else {
+            None
+        };
+        let row_shift = anchor_top.saturating_sub(next_top);
+        let changed =
+            next_offset != interaction.viewport_offset || next_pinned != interaction.pinned_top;
+        interaction.viewport_offset = next_offset;
+        interaction.pinned_top = next_pinned;
+        if row_shift != 0 {
+            let max_row = last.rows.saturating_sub(1);
+            if let Some(selection) = interaction.selection.as_mut() {
+                selection.shift_rows(row_shift, max_row);
+            }
+        }
+        changed
+    });
+    if changed {
+        LAST_MUX_SNAPSHOT.with(|last| last.borrow_mut().take());
+        refresh_terminal_view()?;
+    }
+    Ok(VIEW_INTERACTION.with(|interaction| interaction.borrow().viewport_offset))
+}
+
+/// Returns 0 = Outside, 1 = EmptyInput, 2 = NonEmptyInput.
+pub(crate) fn classify_input_area_at(point: CellPoint) -> i32 {
+    LAST_VIEW_SNAPSHOT.with(|last| {
+        let Some(snapshot) = last.borrow().as_ref().cloned() else {
+            return 0;
+        };
+        match snapshot.classify_input_area(point.row, point.column) {
+            InputAreaHit::Outside => 0,
+            InputAreaHit::EmptyInput => 1,
+            InputAreaHit::NonEmptyInput => 2,
+        }
+    })
+}
+
 /// Applies a terminal zoom percentage (cell scale). Returns null on success.
 
 pub(crate) fn begin_cell_selection(point: CellPoint) -> Result<()> {

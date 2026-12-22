@@ -9,8 +9,8 @@
     <string name="history_live_bottom">已返回终端底部</string>
 
     <string name="selection_copy">复制</string>
-    <string name="selection_copy_raw">原样复制</string>
-    <string name="selection_expand_link">选整条链接</string>
+    <string name="selection_copy_raw">原样</string>
+    <string name="selection_expand_link">链接</string>
     <string name="selection_link_selected">已选中整条链接/路径。</string>
     <string name="selection_paste">粘贴</string>
     <string name="selection_select_all">全选当前屏</string>

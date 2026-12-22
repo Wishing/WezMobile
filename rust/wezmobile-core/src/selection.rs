@@ -1,110 +1,37 @@
+use crate::sanitize::{
+    is_border_char, is_cjk_or_fullwidth, is_url_or_path_continuation_char, leading_spaces,
+    sanitize_terminal_text, strip_input_prompt_prefix,
+};
 use crate::TerminalSnapshot;
 
 /// Controls how multi-row terminal selections are joined when copied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CopyMode {
     /// Strips invisible control characters, removes common TUI vertical border
-    /// prefixes, and heuristically unwraps soft-wrapped prose / URLs / paths
-    /// while preserving lists, headings, shell prompts, diffs, and code blocks.
+    /// prefixes, and joins consecutive prose lines into a continuous paragraph
+    /// while preserving blank lines, lists, headings, shell prompts, diffs, and code blocks.
     Smart,
     /// Strips invisible control characters while preserving exact physical line
     /// breaks (except explicit terminal `wrapped_rows`) and indentation.
     Raw,
 }
 
-fn is_combining_mark(ch: char) -> bool {
-    let cp = ch as u32;
-    matches!(
-        cp,
-        0x0300..=0x036F
-            | 0x1AB0..=0x1AFF
-            | 0x1DC0..=0x1DFF
-            | 0x20D0..=0x20FF
-            | 0xFE20..=0xFE2F
-    )
+/// Classification of a long-press location relative to an active AI Agent / shell input area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputAreaHit {
+    Outside,
+    EmptyInput,
+    NonEmptyInput,
 }
 
-fn is_exotic_space(ch: char) -> bool {
-    matches!(
-        ch as u32,
-        0x00A0 | 0x1680 | 0x2000..=0x200A | 0x202F | 0x205F
-    )
-}
-
-fn is_invisible_control(ch: char) -> bool {
-    let cp = ch as u32;
-    matches!(
-        cp,
-        0x0000..=0x0008
-            | 0x000B..=0x001F
-            | 0x007F..=0x009F
-            | 0x00AD
-            | 0x034F
-            | 0x200B
-            | 0x200C
-            | 0x200E..=0x200F
-            | 0x202A..=0x202E
-            | 0x2060..=0x2069
-            | 0xFEFF
-    )
-}
-
-/// Remove invisible terminal control characters (Kitty placeholders, C0/C1,
-/// zero-width/BiDi format marks) and normalize non-breaking/exotic spaces.
-pub fn sanitize_terminal_text(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut skip_kitty_diacritics = false;
-    for ch in input.chars() {
-        if ch == '\u{10EEEE}' {
-            skip_kitty_diacritics = true;
-            continue;
-        }
-        if skip_kitty_diacritics {
-            if is_combining_mark(ch) {
-                continue;
-            }
-            skip_kitty_diacritics = false;
-        }
-        if is_exotic_space(ch) {
-            out.push(' ');
-        } else if is_invisible_control(ch) {
-            continue;
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-fn is_cjk_or_fullwidth(ch: char) -> bool {
-    let cp = ch as u32;
-    matches!(
-        cp,
-        0x2E80..=0x2FFF
-            | 0x3000..=0x303F
-            | 0x3040..=0x30FF
-            | 0x31C0..=0x31EF
-            | 0x3400..=0x4DBF
-            | 0x4E00..=0x9FFF
-            | 0xF900..=0xFAFF
-            | 0xFE10..=0xFE6F
-            | 0xFF00..=0xFFEF
-    )
-}
-
-fn is_url_or_path_continuation_char(ch: char) -> bool {
-    matches!(
-        ch,
-        '/' | '\\' | '?' | '&' | '=' | '-' | '_' | '.' | ':' | '#' | '%' | '~' | '@'
-    )
-}
-
-fn is_border_char(ch: char) -> bool {
-    matches!(ch, '│' | '┃' | '║')
-}
-
-fn leading_spaces(s: &str) -> usize {
-    s.chars().take_while(|ch| *ch == ' ').count()
+fn is_standalone_block_line(line: &str) -> bool {
+    let trimmed = line.trim();
+    trimmed.starts_with('#')
+        || trimmed.starts_with("```")
+        || trimmed
+            .chars()
+            .next()
+            .is_some_and(|c| matches!(c, '─' | '═' | '┌' | '├' | '└' | '╭' | '╰'))
 }
 
 fn detect_common_border_prefix(rows: &[&str]) -> Option<usize> {
@@ -390,43 +317,46 @@ impl TerminalSnapshot {
             }
         };
 
-        let max_right = rows.iter().map(|r| r.right_col).max().unwrap_or(0);
-        let near_edge_threshold = if self.columns >= 24 {
-            self.columns.saturating_sub(4)
-        } else {
-            self.columns.saturating_sub(1)
-        };
-        let margin_edge_threshold = if max_right >= self.columns.saturating_sub(6) && self.columns >= 24 {
-            max_right.saturating_sub(3)
-        } else {
-            near_edge_threshold
-        };
-        let wrap_threshold = near_edge_threshold.min(margin_edge_threshold);
+        // On real phone/desktop terminals (>= 24 cols), join consecutive non-empty
+        // prose lines into one continuous paragraph unless separated by a structural
+        // boundary (blank line, list, heading, prompt, diff, fence, box line, indent).
+        let continuous_paragraph_mode = self.columns >= 24;
+        let narrow_threshold = self.columns.saturating_sub(1);
 
         let mut result = String::new();
         for idx in 0..rows.len() {
             let curr = &rows[idx];
-            let curr_text = if strip_prefix > 0 && curr.text.len() >= strip_prefix {
+            let curr_base = if strip_prefix > 0 && curr.text.len() >= strip_prefix {
                 &curr.text[strip_prefix..]
             } else {
                 curr.text.as_str()
+            };
+            let curr_text = if idx == 0 && rows.len() > 1 {
+                strip_input_prompt_prefix(curr_base).unwrap_or(curr_base)
+            } else {
+                curr_base
             };
             if idx == 0 {
                 result.push_str(curr_text);
             } else {
                 let prev = &rows[idx - 1];
-                let prev_text = if strip_prefix > 0 && prev.text.len() >= strip_prefix {
+                let prev_base = if strip_prefix > 0 && prev.text.len() >= strip_prefix {
                     &prev.text[strip_prefix..]
                 } else {
                     prev.text.as_str()
+                };
+                let prev_text = if idx == 1 {
+                    strip_input_prompt_prefix(prev_base).unwrap_or(prev_base)
+                } else {
+                    prev_base
                 };
                 let should_join = if prev.wrapped {
                     true
                 } else if prev_text.is_empty() || curr_text.is_empty() {
                     false
-                } else if prev.right_col < wrap_threshold {
+                } else if !continuous_paragraph_mode && prev.right_col < narrow_threshold {
                     false
-                } else if starts_new_block(curr_text) {
+                } else if starts_new_block(curr_text) || is_standalone_block_line(prev_text) {
                     false
                 } else {
                     let prev_indent = leading_spaces(prev_text);
@@ -588,6 +518,52 @@ impl TerminalSnapshot {
             None
         }
     }
+
+    /// Classifies whether `(row, column)` is inside an AI Agent / shell input box
+    /// near the live cursor, and whether that input cell is currently empty.
+    pub fn classify_input_area(&self, row: usize, column: usize) -> InputAreaHit {
+        if self.rows == 0 || self.columns == 0 {
+            return InputAreaHit::Outside;
+        }
+        let row = row.min(self.rows - 1);
+        let column = column.min(self.columns - 1);
+        if row.abs_diff(self.cursor_row) > 2 {
+            return InputAreaHit::Outside;
+        }
+
+        let scan_start = row.saturating_sub(2);
+        let scan_end = row;
+        let has_prompt_cue = (scan_start..=scan_end).any(|r| {
+            let text = self.extract_row_slice(r, 0, self.columns - 1).text;
+            let trimmed = text.trim_start();
+            strip_input_prompt_prefix(&text).is_some()
+                || trimmed.starts_with("$ ")
+                || trimmed.starts_with("PS ")
+                || matches!(trimmed.chars().next(), Some('>' | '❯' | '›' | '»'))
+        });
+        let has_box_border = (row.saturating_sub(2)..=(row + 2).min(self.rows - 1)).any(|r| {
+            let text = self.extract_row_slice(r, 0, self.columns - 1).text;
+            text.chars()
+                .filter(|c| matches!(c, '─' | '═' | '╭' | '╰'))
+                .count()
+                >= 6
+        });
+        if !has_prompt_cue && !has_box_border {
+            return InputAreaHit::Outside;
+        }
+
+        if self.cell_char_at(row, column).is_none() {
+            InputAreaHit::EmptyInput
+        } else {
+            let row_text = self.extract_row_slice(row, 0, self.columns - 1).text;
+            if let Some(after) = strip_input_prompt_prefix(&row_text) {
+                if after.trim().is_empty() {
+                    return InputAreaHit::EmptyInput;
+                }
+            }
+            InputAreaHit::NonEmptyInput
+        }
+    }
 }
 
 #[cfg(test)]
@@ -718,5 +694,51 @@ mod tests {
         );
         let found_path = path_snap.detect_link_at(0, 3).expect("expected Windows path");
         assert_eq!(found_path.4, "C:\\Users\\Admin\\code\\wezterm\\main.rs");
+    }
+
+    #[test]
+    fn smart_copy_joins_early_wrapped_portrait_paragraph() {
+        let snap = make_snapshot(
+            42,
+            &[
+                ("这是一个手机竖屏上的测试段落", false),
+                ("每行都远没写满屏幕右边", false),
+                ("但复制下来应该是一整段", false),
+                ("", false),
+                ("第二段开头。", false),
+            ],
+        );
+        assert_eq!(
+            snap.selected_text_with_mode(0, 0, 4, 41, CopyMode::Smart),
+            "这是一个手机竖屏上的测试段落每行都远没写满屏幕右边但复制下来应该是一整段\n\n第二段开头。"
+        );
+    }
+
+    #[test]
+    fn classifies_ai_agent_input_area() {
+        let mut snap = make_snapshot(
+            40,
+            &[
+                ("────────────────────────────────", false),
+                ("❯ ", false),
+                ("────────────────────────────────", false),
+            ],
+        );
+        snap.cursor_row = 1;
+        assert_eq!(snap.classify_input_area(1, 5), InputAreaHit::EmptyInput);
+        assert_eq!(snap.classify_input_area(0, 2), InputAreaHit::NonEmptyInput);
+
+        let mut typed = make_snapshot(
+            40,
+            &[
+                ("normal output line", false),
+                ("other line", false),
+                ("more output", false),
+                ("❯ hello world", false),
+            ],
+        );
+        typed.cursor_row = 3;
+        assert_eq!(typed.classify_input_area(3, 5), InputAreaHit::NonEmptyInput);
+        assert_eq!(typed.classify_input_area(0, 5), InputAreaHit::Outside);
     }
 }
