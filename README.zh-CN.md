@@ -15,7 +15,7 @@
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20%7C%20iOS%20(%E8%A7%84%E5%88%92%E4%B8%AD)-3fb950?style=flat-square" />
   <img alt="Renderer" src="https://img.shields.io/badge/renderer-Rust%20%2B%20wgpu%20(Vulkan%20%2F%20Metal)-orange?style=flat-square" />
   <img alt="Protocol" src="https://img.shields.io/badge/SSHMUX-Codec%2042--45-6c5ce7?style=flat-square" />
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" /></a>
+  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" /></a>
 </p>
 
 </div>
@@ -138,9 +138,11 @@ cd android && ./gradlew :app:testDebugUnitTest :app:assembleRelease
 
 ---
 
-## 开源协议
+## 开源协议、品牌声明与官方渠道
 
-本项目基于 **[MIT License](LICENSE)** 开源。
-
-- WezTerm 相关组件遵循 MIT 协议。
-- 内置字体（MesloLGS Nerd Font Mono 与 Noto Sans Math）继续遵循各自原始许可（SIL OFL 1.1 / Apache-2.0），详见 [`android/app/src/main/assets/licenses/`](android/app/src/main/assets/licenses/)。
+- **源码开源协议**：本项目源码基于 **[GNU General Public License v3.0（GPL-3.0）](LICENSE)** 开源。
+- **品牌与上架声明**：**WezMobile** 名称、应用图标/Logo 以及包名标识（`com.wishing.wezmobile`）保留全部权利（All Rights Reserved），不包含在 GPL-3.0 授权范围内；未经书面授权，禁止使用源码编译并以同名、同图标或同包名上架任何应用市场，详见 [`TRADEMARK.md`](TRADEMARK.md)。
+- **官方发布渠道**：官方签名版本目前仅通过 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 发布（未来若上架 Google Play / App Store 等官方商店，将在本仓库 README 中统一公示）；其余渠道出现的同名安装包均非官方发布。
+- **第三方组件**：
+  - WezTerm 相关组件遵循 MIT 协议。
+  - 内置字体（MesloLGS Nerd Font Mono 与 Noto Sans Math）继续遵循各自原始许可（SIL OFL 1.1 / Apache-2.0），详见 [`android/app/src/main/assets/licenses/`](android/app/src/main/assets/licenses/)。

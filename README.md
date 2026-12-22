@@ -15,7 +15,7 @@ Native WezTerm SSHMUX client built for running **Claude Code**, **Antigravity CL
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20%7C%20iOS%20(planned)-3fb950?style=flat-square" />
   <img alt="Renderer" src="https://img.shields.io/badge/renderer-Rust%20%2B%20wgpu%20(Vulkan%20%2F%20Metal)-orange?style=flat-square" />
   <img alt="Protocol" src="https://img.shields.io/badge/SSHMUX-Codec%2042--45-6c5ce7?style=flat-square" />
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" /></a>
+  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" /></a>
 </p>
 
 </div>
@@ -138,9 +138,11 @@ Special thanks to the open-source projects that provided the technical foundatio
 
 ---
 
-## License
+## License, Trademark & Official Releases
 
-Licensed under the **[MIT License](LICENSE)**.
-
-- WezTerm components are licensed under the MIT License.
-- Bundled fonts (MesloLGS Nerd Font Mono & Noto Sans Math) remain under their respective licenses in [`android/app/src/main/assets/licenses/`](android/app/src/main/assets/licenses/) (SIL OFL 1.1 / Apache-2.0).
+- **Source Code License**: Licensed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**.
+- **Trademark & App Store Policy**: The **WezMobile** name, app icons/logos, and identifier (`com.wishing.wezmobile`) are **All Rights Reserved** and are not licensed under GPL-3.0. Publishing third-party builds to any app store under the `WezMobile` name, icon, or identifier is prohibited — see [`TRADEMARK.md`](TRADEMARK.md).
+- **Official Releases**: Official signed builds are distributed exclusively through [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (any future official Google Play or App Store listings will be announced here).
+- **Third-Party Components**:
+  - WezTerm components remain under the MIT License.
+  - Bundled fonts (MesloLGS Nerd Font Mono & Noto Sans Math) remain under their respective licenses in [`android/app/src/main/assets/licenses/`](android/app/src/main/assets/licenses/) (SIL OFL 1.1 / Apache-2.0).
