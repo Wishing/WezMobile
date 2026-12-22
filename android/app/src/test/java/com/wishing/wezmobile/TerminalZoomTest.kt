@@ -29,4 +29,16 @@ class TerminalZoomTest {
             TerminalZoom.gridDimensions(5f, 5f, 11f, 21f).toList(),
         )
     }
+
+    @Test
+    fun scalePercentSnapsToStepAndClampsSafely() {
+        assertEquals(115, TerminalZoom.scalePercent(100, 1.13f))
+        assertEquals(85, TerminalZoom.scalePercent(100, 0.87f))
+        assertEquals(TerminalZoom.MAX_PERCENT, TerminalZoom.scalePercent(150, 2.0f))
+        assertEquals(TerminalZoom.MIN_PERCENT, TerminalZoom.scalePercent(80, 0.2f))
+        assertEquals(100, TerminalZoom.scalePercent(100, 0f))
+        assertEquals(100, TerminalZoom.scalePercent(100, -1.5f))
+        assertEquals(100, TerminalZoom.scalePercent(100, Float.NaN))
+        assertEquals(100, TerminalZoom.scalePercent(100, Float.POSITIVE_INFINITY))
+    }
 }

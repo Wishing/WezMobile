@@ -56,8 +56,8 @@ android {
         applicationId = "com.wishing.wezmobile"
         minSdk = 24
         targetSdk = 35
-        versionCode = 402
-        versionName = "0.4.2"
+        versionCode = 403
+        versionName = "0.4.3"
 
         ndk {
             abiFilters.add("arm64-v8a")

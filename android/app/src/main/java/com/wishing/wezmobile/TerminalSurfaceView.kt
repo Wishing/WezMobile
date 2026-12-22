@@ -10,6 +10,7 @@ import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.inputmethod.BaseInputConnection
@@ -17,6 +18,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.OverScroller
+import kotlin.math.abs
 
 /**
  * Android owns this view and its Surface lifecycle. Rust owns only the renderer
@@ -31,6 +33,8 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
     var onSelectionExitRequested: (() -> Unit)? = null
     var onViewportOffsetChanged: ((Int) -> Unit)? = null
     var onImeTextCommitted: ((String) -> Unit)? = null
+    var onZoomChanged: ((Int) -> Unit)? = null
+    var onZoomCommitted: ((Int) -> Unit)? = null
     var readAndConsumeSpecialModifiers: (() -> TerminalModifiers)? = null
 
     private var activeInputConnection: TerminalInputConnection? = null
@@ -38,6 +42,11 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
     private var nativeSurfaceAttached = false
     private var selectionActive = false
     private var forceHistoryGestureActive = false
+    private var pinchZoomActive = false
+    private var suppressScrollUntilPointerUp = false
+    private var pinchStartPercent = TerminalZoom.DEFAULT_PERCENT
+    private var pinchCumulativeScale = 1f
+    private var lastAppliedPinchPercent = TerminalZoom.DEFAULT_PERCENT
     private var viewportOffset = 0
     private var selectionX = 0f
     private var selectionY = 0f
@@ -109,6 +118,52 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
         }
     }
 
+    private val scaleGestureDetector =
+        ScaleGestureDetector(
+            context,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                    if (selectionActive || !nativeSurfaceAttached) return false
+                    pinchStartPercent = TerminalZoom.load(context)
+                    lastAppliedPinchPercent = pinchStartPercent
+                    pinchCumulativeScale = 1f
+                    pinchZoomActive = false
+                    return true
+                }
+
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    pinchCumulativeScale *= detector.scaleFactor
+                    if (!pinchZoomActive && abs(pinchCumulativeScale - 1f) >= 0.05f) {
+                        pinchZoomActive = true
+                        suppressScrollUntilPointerUp = true
+                        stopFling()
+                        scrollAccumulator.reset()
+                    }
+                    if (pinchZoomActive) {
+                        val targetPercent = TerminalZoom.scalePercent(
+                            pinchStartPercent,
+                            pinchCumulativeScale,
+                        )
+                        if (targetPercent != lastAppliedPinchPercent) {
+                            lastAppliedPinchPercent = targetPercent
+                            currentZoomScale = (targetPercent / 100f).coerceIn(0.5f, 2.5f)
+                            scrollAccumulator.updateStepPixels(terminalCellHeightPx)
+                            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onZoomChanged?.invoke(targetPercent)
+                        }
+                    }
+                    return true
+                }
+
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    if (pinchZoomActive) {
+                        onZoomCommitted?.invoke(lastAppliedPinchPercent)
+                    }
+                    pinchZoomActive = false
+                }
+            },
+        )
+
     private val gestureDetector =
         GestureDetector(
             context,
@@ -148,7 +203,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
                     distanceX: Float,
                     distanceY: Float,
                 ): Boolean {
-                    if (selectionActive || !nativeSurfaceAttached) return true
+                    if (selectionActive || !nativeSurfaceAttached || pinchZoomActive || suppressScrollUntilPointerUp) return true
                     // Smart single-finger scroll (like desktop WezTerm):
                     // - Two fingers or already scrolled in history -> local scrollback.
                     // - Single finger at live bottom -> ask remote pane if it grabs
@@ -172,7 +227,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
                     velocityX: Float,
                     velocityY: Float,
                 ): Boolean {
-                    if (selectionActive || !nativeSurfaceAttached) return true
+                    if (selectionActive || !nativeSurfaceAttached || pinchZoomActive || suppressScrollUntilPointerUp) return true
                     stopFling()
                     scrollAccumulator.reset()
                     flingForceHistory = forceHistoryGestureActive || current.pointerCount >= 2 || viewportOffset > 0
@@ -249,6 +304,8 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
             MotionEvent.ACTION_DOWN -> {
                 stopFling()
                 forceHistoryGestureActive = false
+                pinchZoomActive = false
+                suppressScrollUntilPointerUp = false
                 scrollAccumulator.reset()
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
@@ -258,7 +315,10 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
                 }
             }
         }
-        gestureDetector.onTouchEvent(event)
+        scaleGestureDetector.onTouchEvent(event)
+        if (!pinchZoomActive && !suppressScrollUntilPointerUp) {
+            gestureDetector.onTouchEvent(event)
+        }
         if (selectionActive && event.actionMasked == MotionEvent.ACTION_MOVE) {
             selectionX = event.x.coerceIn(0f, width.toFloat().coerceAtLeast(1f) - 1f)
             selectionY = event.y.coerceIn(0f, height.toFloat().coerceAtLeast(1f) - 1f)
@@ -268,6 +328,8 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
             event.actionMasked == MotionEvent.ACTION_CANCEL
         ) {
             forceHistoryGestureActive = false
+            pinchZoomActive = false
+            suppressScrollUntilPointerUp = false
             scrollAccumulator.reset()
         }
         return true

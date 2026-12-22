@@ -18,6 +18,15 @@ internal object TerminalZoom {
 
     fun clamp(percent: Int): Int = percent.coerceIn(MIN_PERCENT, MAX_PERCENT)
 
+    fun scalePercent(startPercent: Int, cumulativeScaleFactor: Float): Int {
+        if (!cumulativeScaleFactor.isFinite() || cumulativeScaleFactor <= 0f) {
+            return clamp(startPercent)
+        }
+        val raw = startPercent * cumulativeScaleFactor
+        val snapped = (kotlin.math.round(raw / STEP_PERCENT) * STEP_PERCENT).toInt()
+        return clamp(snapped)
+    }
+
     fun load(context: Context): Int =
         clamp(
             context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)

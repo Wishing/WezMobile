@@ -2749,7 +2749,6 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSetTerminal
             return Ok(());
         };
         let snapshot = terminal_snapshot_for_surface(width, height, density_dpi);
-        resize_remote_pty_if_ready()?;
         if MUX_READY.load(Ordering::SeqCst) {
             // The local TERMINAL model is not the SSHMUX mirror, and the
             // forced resize above usually keeps the pane size unchanged, so

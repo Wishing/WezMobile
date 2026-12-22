@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -352,16 +353,19 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
                     spec.isCtrl -> {
                         ctrlLocked = !ctrlLocked
                         ctrlActive = ctrlLocked
+                        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         updateModifierAppearance()
                     }
                     spec.isAlt -> {
                         altLocked = !altLocked
                         altActive = altLocked
+                        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         updateModifierAppearance()
                     }
                     spec.isShift -> {
                         shiftLocked = !shiftLocked
                         shiftActive = shiftLocked
+                        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         updateModifierAppearance()
                     }
                     spec.repeat -> {
@@ -378,6 +382,7 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
                         downY = event.rawY
                         popupShown = false
                         longPressed = false
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         view.setBackgroundColor(PRESSED_BG)
                         if (spec.isCtrl || spec.isAlt || spec.isShift || spec.repeat) {
                             handler.postDelayed(longPressRunnable, longPressTimeout)
@@ -388,6 +393,7 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
                         if (spec.popupLabel != null && event.rawY - downY < -swipeThresholdPx) {
                             if (!popupShown) {
                                 popupShown = true
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 handler.removeCallbacks(longPressRunnable)
                                 showPopup(view, spec.popupLabel)
                             }

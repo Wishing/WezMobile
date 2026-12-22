@@ -85,7 +85,7 @@ flowchart LR
 
 ## Quick Start (2 Minutes to Windows)
 
-1. **Install the APK**: Download `WezMobile-v0.4.2-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`; iOS coming soon).
+1. **Install the APK**: Download `WezMobile-v0.4.3-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`; iOS coming soon).
 2. **Prepare the host**: Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed on your Windows, Linux, or macOS machine.
 3. **Add your SSH private key**: Open **Connect → Paste / Import key** (or **Settings → SSH Private Keys**).
 4. **Remote WezTerm path** *(do not double-escape `\\` or wrap in quotes)*:
@@ -101,15 +101,12 @@ flowchart LR
 
 ## Releases & Roadmap
 
-### Current Release: `v0.4.2`
-- **Instant Wi-Fi ↔ 5G & VPN Reconnect**: Actively monitors default network transitions and VPN connect/disconnect/switch events (including split-tunnel VPNs) to tear down stale sockets and reattach SSHMUX immediately instead of waiting for TCP timeouts.
-- **Stronger Background Keep-Alive**: Enables 15-second SSH keepalive heartbeats and acquires lightweight `PARTIAL_WAKE_LOCK` + low-latency `WifiLock` while sessions are active to prevent silent drops when switching apps or locking the screen.
-- **Flicker-Free Foreground Resume**: Eliminates redundant remote PTY resizes and placeholder flashes when returning from background, preventing Windows ConPTY TUI reflow and scroll jumps.
+### Current Release: `v0.4.3`
+- **Haptic Extra Keys**: Crisp `KEYBOARD_TAP` feedback on every key press, subtle `CLOCK_TICK` on swipe-up secondary symbols, and `LONG_PRESS` feedback when locking `SHIF` / `CTRL` / `ALT`.
+- **Live Pinch-to-Zoom**: Two-finger pinch directly inside the terminal viewport to scale font size smoothly in `5%` increments (`50%–200%`) with a clean floating HUD indicator and automatic preference sync — zero conflict with two-finger scrollback history.
 
 ### Upcoming
 - **iOS Client**: Native Swift / SwiftUI + Metal shell powered by the same shared Rust core (`wezmobile-*`).
-- **Pinch-to-Zoom**: Direct two-finger font scaling inside the terminal viewport.
-- **Haptic Extra Keys**: Tactile keypress feedback for faster blind typing.
 
 ---
 

@@ -85,7 +85,7 @@ flowchart LR
 
 ## 快速上手（2 分钟连上 Windows）
 
-1. **安装 APK**：从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-v0.4.2-android-arm64.apk`（支持 `arm64-v8a`；iOS 版本即将推出）。
+1. **安装 APK**：从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-v0.4.3-android-arm64.apk`（支持 `arm64-v8a`；iOS 版本即将推出）。
 2. **准备远端主机**：确保 Windows / Linux / macOS 主机已启用 OpenSSH Server（`sshd`）并安装了 WezTerm（`wezterm-mux-server`）。
 3. **导入 SSH 私钥**：在连接弹窗或「设置 → SSH 私钥」中导入或粘贴私钥。
 4. **远程 WezTerm 路径**（*不要双写 `\\`，也不要自己加引号*）：
@@ -101,15 +101,12 @@ flowchart LR
 
 ## 发布记录与路线图
 
-### 当前版本：`v0.4.2`
-- **Wi-Fi ↔ 5G 与 VPN 切换秒级重连**：主动监听默认网络切换以及 VPN 连接/断开/节点切换事件（兼容分流 VPN），跳过 TCP 死等超时，立刻清理旧连接并无感重连 SSHMUX。
-- **更稳的后台保活**：开启 15 秒 SSH 心跳包，并在活跃会话期间持有轻量 `PARTIAL_WAKE_LOCK` 与低延迟 `WifiLock`，显著减少切后台或锁屏时的静默断连。
-- **切回前台零闪烁、不滚屏**：消除从后台切回前台时的冗余远端 PTY Resize 与占位帧闪烁，彻底解决 Windows ConPTY 下 TUI 重排与大量滚屏问题。
+### 当前版本：`v0.4.3`
+- **扩展键栏轻触震动反馈**：按下扩展键即时触发轻脆 `KEYBOARD_TAP` 震动，上滑副键角标触发 `CLOCK_TICK`，长按锁定 `SHIF` / `CTRL` / `ALT` 触发 `LONG_PRESS`，手机盲操手感大幅提升。
+- **双指捏合实时缩放字号**：在终端视口内直接双指捏合即可按 `5%` 步进实时缩放字号（`50%–200%`），顶部浮动黑曜石百分比胶囊提示并自动同步保存，且与双指历史滚动互不冲突。
 
 ### 接下来规划
 - **iOS 客户端**：基于同一套共享 Rust 核心（`wezmobile-*`）打造的原生 Swift / SwiftUI + Metal 版本。
-- **双指捏合缩放字号**：直接在终端视口内实时缩放字体大小。
-- **扩展键轻触震动**：进一步提升盲操手感。
 
 ---
 

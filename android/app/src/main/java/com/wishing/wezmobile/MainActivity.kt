@@ -70,7 +70,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rootView: FrameLayout
     private lateinit var terminalSurface: TerminalSurfaceView
     private lateinit var terminalKeyboard: TerminalKeyboardView
+    private lateinit var zoomHudPill: TextView
     private var gestureHintOverlay: GestureHintOverlay? = null
+
+    private val hideZoomHudRunnable = Runnable {
+        if (::zoomHudPill.isInitialized) {
+            zoomHudPill.visibility = View.GONE
+        }
+    }
 
     private var windowHasFocus = false
     private var lastSafeLeft = 0
@@ -475,6 +482,39 @@ class MainActivity : AppCompatActivity() {
         terminalSurface.onSurfaceGeometryChanged = {
             scheduleRemotePtyResizeSync()
         }
+        terminalSurface.onZoomChanged = { percent ->
+            applyLivePinchZoom(percent)
+        }
+        terminalSurface.onZoomCommitted = { percent ->
+            commitPinchZoom(percent)
+        }
+
+        zoomHudPill = TextView(this).apply {
+            textSize = 12.5f
+            typeface = android.graphics.Typeface.create(
+                android.graphics.Typeface.MONOSPACE,
+                android.graphics.Typeface.BOLD,
+            )
+            setTextColor(TerminalTheme.CYAN)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            background = TerminalTheme.borderedBoxBackground(
+                this@MainActivity,
+                fillColor = TerminalTheme.SURFACE,
+                strokeColor = TerminalTheme.BORDER,
+                radiusDp = 999f,
+            )
+            visibility = View.GONE
+        }
+        terminalContainer.addView(
+            zoomHudPill,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+            ).apply {
+                topMargin = dp(12)
+            },
+        )
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
             val safe = windowInsets.getInsets(
@@ -560,6 +600,7 @@ class MainActivity : AppCompatActivity() {
         if (!force && percent == appliedTerminalZoom) return
         appliedTerminalZoom = percent
         NativeBridge.nativeSetTerminalZoom(percent)
+        scheduleRemotePtyResizeSync()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -612,10 +653,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyLivePinchZoom(percent: Int) {
+        appliedTerminalZoom = percent
+        mainHandler.removeCallbacks(syncRemotePtySizeRunnable)
+        NativeBridge.nativeSetTerminalZoom(percent)
+        zoomHudPill.text = "$percent%"
+        zoomHudPill.visibility = View.VISIBLE
+        mainHandler.removeCallbacks(hideZoomHudRunnable)
+        mainHandler.postDelayed(hideZoomHudRunnable, 900L)
+    }
+
+    private fun commitPinchZoom(percent: Int) {
+        TerminalZoom.save(this, percent)
+        scheduleRemotePtyResizeSync()
+    }
+
     override fun onStop() {
         persistComposerDrafts(terminalKeyboard.composerDraftSnapshot())
         if (imeCurrentlyVisible) imeWasVisibleBeforeBackground = true
         activityStarted = false
+        mainHandler.removeCallbacks(hideZoomHudRunnable)
         mainHandler.removeCallbacks(syncRemotePtySizeRunnable)
         mainHandler.removeCallbacks(releaseFrozenImePadding)
         muxReconnect.cancelPending()
