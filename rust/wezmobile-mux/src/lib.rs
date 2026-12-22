@@ -352,6 +352,7 @@ struct RuntimeState {
     active_pane_id: Option<PaneId>,
     preferred_remote_tab_id: Option<usize>,
     last_emitted_tabs: Option<Vec<MuxTabInfo>>,
+    last_sent_resize: Option<(PaneId, TerminalSize)>,
     size: TerminalSize,
     event_tx: Sender<MuxEvent>,
     runtime_tx: Sender<RuntimeMessage>,
@@ -642,6 +643,7 @@ fn run_persistent_runtime(
                     active_pane_id: None,
                     preferred_remote_tab_id,
                     last_emitted_tabs: None,
+                    last_sent_resize: None,
                     size,
                     event_tx,
                     runtime_tx: runtime_tx.clone(),
@@ -726,8 +728,10 @@ impl RuntimeState {
                     }
                 }
                 self.ensure_active_pane();
+                self.last_sent_resize = None;
                 if let Some(pane) = self.active_pane() {
                     let _ = pane.resize(self.size);
+                    self.last_sent_resize = Some((pane.pane_id(), self.size));
                     pane.advise_focus();
                 }
                 let tabs: Vec<_> = self.tab_handles().into_iter().map(|tab| tab.info).collect();
@@ -810,6 +814,7 @@ impl RuntimeState {
                 let result = self.domain.detach().map_err(display_error);
                 if result.is_ok() {
                     self.active_pane_id = None;
+                    self.last_sent_resize = None;
                     let _ = self.event_tx.send(MuxEvent::Detached);
                 }
                 let _ = reply.send(result);
@@ -859,6 +864,10 @@ impl RuntimeState {
         let Some(pane_id) = self.active_pane_id else {
             return Ok(());
         };
+        if self.last_sent_resize == Some((pane_id, self.size)) {
+            return Ok(());
+        }
+        self.last_sent_resize = Some((pane_id, self.size));
         let (_, _, tab_id) = self
             .mux
             .resolve_pane_id(pane_id)
@@ -950,6 +959,9 @@ impl RuntimeState {
             .into_iter()
             .find(|tab| tab.info.remote_tab_id == remote_tab_id)
             .ok_or_else(|| anyhow!("saved remote tab {remote_tab_id} is no longer available"))?;
+        if self.active_pane_id == Some(target.info.pane_id) {
+            return Ok(());
+        }
         self.active_pane_id = Some(target.info.pane_id);
         self.focus_active_pane()?;
         self.emit_tabs_changed();

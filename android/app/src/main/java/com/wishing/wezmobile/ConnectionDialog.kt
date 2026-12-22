@@ -1,0 +1,641 @@
+package com.wishing.wezmobile
+
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.ListPopupWindow
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+
+/**
+ * Tactical Obsidian multi-host connection dialog backed by [ProfileStore] and [SshKeyStore].
+ */
+internal object ConnectionDialog {
+    fun show(
+        activity: AppCompatActivity,
+        onImportKeyFromFile: (onImported: (String) -> Unit) -> Unit,
+        onKeyImported: (String) -> Unit,
+        onConnect: (ConnectionProfile) -> Boolean,
+    ) {
+        val density = activity.resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+
+        val preferences = ProfileStore.preferences(activity)
+        val profiles = ProfileStore.load(preferences)
+        val selectedProfile = ProfileStore.selectProfile(
+            profiles,
+            ProfileStore.selectedKey(preferences),
+        )
+        var editingProfileId: String? = selectedProfile?.id
+        var selectedUseMux = selectedProfile?.useMux ?: true
+        val savedUser = selectedProfile?.user
+            ?: preferences.getString(ProfileStore.PREFERENCE_USER, "").orEmpty()
+        val savedHost = selectedProfile?.host
+            ?: preferences.getString(ProfileStore.PREFERENCE_HOST, "").orEmpty()
+        val savedPort = selectedProfile?.port
+            ?: preferences.getInt(ProfileStore.PREFERENCE_PORT, ProfileStore.DEFAULT_PORT)
+        val savedProfileName = selectedProfile?.name.orEmpty()
+        val defaultRemoteWezterm = ProfileStore.DEFAULT_REMOTE_WEZTERM_PATH
+        val savedRemoteWezterm = selectedProfile?.remoteWeztermPath?.ifBlank { null }
+            ?: preferences.getString(ProfileStore.PREFERENCE_REMOTE_WEZTERM, defaultRemoteWezterm)
+                .orEmpty()
+                .ifBlank { defaultRemoteWezterm }
+
+        val nameLabelView = TextView(activity).apply {
+            setText(R.string.host_profile_name_label)
+            textSize = 11f
+            setTextColor(TerminalTheme.INK_MUTED)
+            setPadding(dp(2), 0, 0, dp(4))
+        }
+        val nameBox = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = TerminalTheme.borderedBoxBackground(
+                activity,
+                fillColor = TerminalTheme.CANVAS,
+                strokeColor = TerminalTheme.BORDER,
+                radiusDp = 8f,
+            )
+        }
+        val nameEditText = EditText(activity).apply {
+            setText(savedProfileName)
+            setHint(R.string.host_alias_placeholder)
+            setHintTextColor(0x807D8590.toInt())
+            setTextColor(TerminalTheme.INK_PRIMARY)
+            textSize = 13.5f
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT
+            background = null
+            setPadding(dp(10), dp(9), dp(4), dp(9))
+            setOnFocusChangeListener { _, hasFocus ->
+                nameBox.background = TerminalTheme.borderedBoxBackground(
+                    activity,
+                    fillColor = TerminalTheme.CANVAS,
+                    strokeColor = if (hasFocus) TerminalTheme.CYAN else TerminalTheme.BORDER,
+                    radiusDp = 8f,
+                )
+            }
+        }
+        val dropdownArrow = TextView(activity).apply {
+            text = "▾"
+            textSize = 13f
+            setTextColor(TerminalTheme.INK_MUTED)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(10), dp(8))
+        }
+        nameBox.addView(nameEditText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        nameBox.addView(dropdownArrow)
+
+        val addProfileButton = Button(activity).apply {
+            text = "+"
+            textSize = 17f
+            minHeight = 0
+            minWidth = 0
+            setPadding(0, 0, 0, 0)
+            contentDescription = activity.getString(R.string.host_profile_add_desc)
+            TerminalTheme.styleTacticalButton(this, mono = true)
+        }
+        val deleteProfileButton = ImageButton(activity).apply {
+            setImageResource(R.drawable.ic_delete_outline)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+            contentDescription = activity.getString(R.string.host_profile_delete_desc)
+            background = TerminalTheme.borderedBoxBackground(
+                activity,
+                fillColor = TerminalTheme.SURFACE,
+                strokeColor = TerminalTheme.BORDER,
+                radiusDp = 8f,
+            )
+        }
+        val nameActionRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(nameBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(6)
+            })
+            addView(addProfileButton, LinearLayout.LayoutParams(dp(38), dp(40)).apply {
+                marginEnd = dp(5)
+            })
+            addView(deleteProfileButton, LinearLayout.LayoutParams(dp(38), dp(40)))
+        }
+        val profileHeaderContainer = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(nameLabelView)
+            addView(nameActionRow)
+        }
+
+        val hostInput = ObsidianFormFields.textField(
+            context = activity,
+            label = activity.getString(R.string.ssh_host),
+            value = savedHost,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            mono = true,
+        )
+        val portInput = ObsidianFormFields.textField(
+            context = activity,
+            label = activity.getString(R.string.ssh_port),
+            value = savedPort.toString(),
+            inputType = InputType.TYPE_CLASS_NUMBER,
+            mono = true,
+        )
+        val userInput = ObsidianFormFields.textField(
+            context = activity,
+            label = activity.getString(R.string.ssh_user),
+            value = savedUser,
+            inputType = InputType.TYPE_CLASS_TEXT,
+            mono = true,
+        )
+        lateinit var remoteWeztermInput: ObsidianTextField
+        remoteWeztermInput = ObsidianFormFields.textField(
+            context = activity,
+            label = activity.getString(R.string.mux_remote_wezterm_path),
+            value = savedRemoteWezterm,
+            placeholder = defaultRemoteWezterm,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            mono = true,
+            helpContentDescription = activity.getString(R.string.mux_remote_wezterm_help_desc),
+            onHelpClick = {
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle(R.string.mux_remote_wezterm_help_title)
+                    .setMessage(R.string.mux_remote_wezterm_help_body)
+                    .setNeutralButton(R.string.mux_remote_wezterm_use_default) { _, _ ->
+                        remoteWeztermInput.input.setText(defaultRemoteWezterm)
+                        remoteWeztermInput.errorText.visibility = View.GONE
+                    }
+                    .setPositiveButton(R.string.gesture_guide_dismiss, null)
+                    .show()
+            },
+        )
+
+        val noKeyLabel = activity.getString(R.string.ssh_key_none_password)
+        var selectedKeyName = selectedProfile?.identityKeyName?.ifBlank { null }
+            ?: preferences.getString(ProfileStore.PREFERENCE_IDENTITY_KEY, "").orEmpty().ifBlank { null }
+        fun keyDropdownItems(): List<String> = listOf(noKeyLabel) + SshKeyStore.listKeyNames(activity)
+        val keyField = ObsidianFormFields.dropdownField(
+            context = activity,
+            label = activity.getString(R.string.ssh_key_field_label),
+            items = keyDropdownItems(),
+            value = selectedKeyName ?: noKeyLabel,
+            editable = false,
+            inputType = InputType.TYPE_NULL,
+            mono = true,
+        )
+        fun refreshKeyDropdown(selectName: String?) {
+            selectedKeyName = selectName?.ifBlank { null }
+            val items = keyDropdownItems()
+            keyField.input.setAdapter(
+                ArrayAdapter(activity, android.R.layout.simple_dropdown_item_1line, items),
+            )
+            keyField.input.setText(selectedKeyName ?: noKeyLabel, false)
+        }
+
+        val keyActionsRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+            addView(
+                Button(activity).apply {
+                    setText(R.string.ssh_key_import_file)
+                    textSize = 12f
+                    maxLines = 1
+                    minHeight = 0
+                    minWidth = 0
+                    setPadding(dp(8), 0, dp(8), 0)
+                    TerminalTheme.styleTacticalButton(this, mono = false)
+                    setOnClickListener {
+                        onImportKeyFromFile { imported -> refreshKeyDropdown(imported) }
+                    }
+                },
+                LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(5) },
+            )
+            addView(
+                Button(activity).apply {
+                    setText(R.string.ssh_key_paste)
+                    textSize = 12f
+                    maxLines = 1
+                    minHeight = 0
+                    minWidth = 0
+                    setPadding(dp(8), 0, dp(8), 0)
+                    TerminalTheme.styleTacticalButton(this, mono = false)
+                    setOnClickListener {
+                        SshKeyDialogs.showEditorDialog(activity, existingName = null) { imported ->
+                            onKeyImported(imported)
+                            refreshKeyDropdown(imported)
+                        }
+                    }
+                },
+                LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(5) },
+            )
+        }
+
+        val keyPane = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = TerminalTheme.borderedBoxBackground(
+                activity,
+                fillColor = TerminalTheme.CANVAS,
+                strokeColor = TerminalTheme.BORDER,
+                radiusDp = 10f,
+            )
+            setPadding(dp(12), dp(10), dp(12), dp(12))
+            addView(keyField.container)
+            addView(keyActionsRow)
+        }
+
+        val muxSegment = TextView(activity).apply {
+            text = "MUX"
+            textSize = 12f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val sshSegment = TextView(activity).apply {
+            text = "SSH"
+            textSize = 12f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val modeGroup = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = TerminalTheme.borderedBoxBackground(
+                activity,
+                fillColor = TerminalTheme.CANVAS,
+                strokeColor = TerminalTheme.BORDER,
+                radiusDp = 8f,
+            )
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            addView(muxSegment, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(sshSegment, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        fun styleModeSegments(useMux: Boolean) {
+            if (useMux) {
+                muxSegment.background = TerminalTheme.borderedBoxBackground(
+                    activity,
+                    fillColor = TerminalTheme.ACTIVE_FILL,
+                    strokeColor = TerminalTheme.CYAN,
+                    radiusDp = 6f,
+                )
+                muxSegment.setTextColor(TerminalTheme.CYAN)
+                sshSegment.background = null
+                sshSegment.setTextColor(TerminalTheme.INK_MUTED)
+            } else {
+                sshSegment.background = TerminalTheme.borderedBoxBackground(
+                    activity,
+                    fillColor = TerminalTheme.ACTIVE_FILL,
+                    strokeColor = TerminalTheme.CYAN,
+                    radiusDp = 6f,
+                )
+                sshSegment.setTextColor(TerminalTheme.CYAN)
+                muxSegment.background = null
+                muxSegment.setTextColor(TerminalTheme.INK_MUTED)
+            }
+        }
+        styleModeSegments(selectedUseMux)
+
+        val hostPortRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(
+                hostInput.container,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.9f).apply {
+                    marginEnd = dp(8)
+                },
+            )
+            addView(
+                portInput.container,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f),
+            )
+        }
+        val savedFeedbackText = TextView(activity).apply {
+            textSize = 12f
+            setTextColor(TerminalTheme.EMERALD)
+            setPadding(0, dp(6), 0, 0)
+            visibility = View.GONE
+        }
+
+        remoteWeztermInput.container.visibility = if (selectedUseMux) View.VISIBLE else View.GONE
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), dp(4))
+            addView(
+                profileHeaderContainer,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(12) },
+            )
+            addView(
+                modeGroup,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(12) },
+            )
+            addView(
+                hostPortRow,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(8) },
+            )
+            addView(
+                userInput.container,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(8) },
+            )
+            addView(
+                remoteWeztermInput.container,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(10) },
+            )
+            addView(keyPane)
+            addView(savedFeedbackText)
+        }
+
+        fun applyModeUi(useMux: Boolean) {
+            selectedUseMux = useMux
+            styleModeSegments(useMux)
+            remoteWeztermInput.container.visibility = if (useMux) View.VISIBLE else View.GONE
+            if (!useMux) {
+                remoteWeztermInput.errorText.visibility = View.GONE
+            }
+        }
+
+        fun setFieldError(errorView: TextView, message: String?) {
+            if (message.isNullOrBlank()) {
+                errorView.visibility = View.GONE
+            } else {
+                errorView.text = message
+                errorView.visibility = View.VISIBLE
+            }
+        }
+
+        fun updateProfileActionStates() {
+            val canDelete = editingProfileId != null && profiles.any { it.id == editingProfileId }
+            deleteProfileButton.isEnabled = canDelete
+            deleteProfileButton.imageTintList = ColorStateList.valueOf(
+                if (canDelete) TerminalTheme.CRIMSON else TerminalTheme.INK_MUTED,
+            )
+            deleteProfileButton.alpha = if (canDelete) 1f else 0.35f
+            val hasProfiles = profiles.isNotEmpty()
+            dropdownArrow.isEnabled = hasProfiles
+            dropdownArrow.alpha = if (hasProfiles) 1f else 0.35f
+        }
+        updateProfileActionStates()
+
+        fun populateFormFromProfile(profile: ConnectionProfile) {
+            editingProfileId = profile.id
+            nameEditText.setText(profile.name)
+            hostInput.input.setText(profile.host)
+            setFieldError(hostInput.errorText, null)
+            userInput.input.setText(profile.user)
+            setFieldError(userInput.errorText, null)
+            portInput.input.setText(profile.port.toString())
+            setFieldError(portInput.errorText, null)
+            remoteWeztermInput.input.setText(profile.remoteWeztermPath.ifBlank { defaultRemoteWezterm })
+            setFieldError(remoteWeztermInput.errorText, null)
+            applyModeUi(profile.useMux)
+            refreshKeyDropdown(profile.identityKeyName)
+            savedFeedbackText.visibility = View.GONE
+            ProfileStore.setSelectedId(preferences, profile.id)
+            updateProfileActionStates()
+        }
+
+        fun enterNewProfileMode(showHint: Boolean) {
+            editingProfileId = null
+            nameEditText.setText("")
+            hostInput.input.setText("")
+            portInput.input.setText(ProfileStore.DEFAULT_PORT.toString())
+            setFieldError(hostInput.errorText, null)
+            setFieldError(userInput.errorText, null)
+            setFieldError(portInput.errorText, null)
+            setFieldError(remoteWeztermInput.errorText, null)
+            if (remoteWeztermInput.input.text.toString().isBlank()) {
+                remoteWeztermInput.input.setText(defaultRemoteWezterm)
+            }
+            applyModeUi(true)
+            nameEditText.requestFocus()
+            if (showHint) {
+                savedFeedbackText.setTextColor(TerminalTheme.CYAN)
+                savedFeedbackText.setText(R.string.host_profile_new_mode)
+                savedFeedbackText.visibility = View.VISIBLE
+            } else {
+                savedFeedbackText.visibility = View.GONE
+            }
+            updateProfileActionStates()
+        }
+
+        fun showProfilePicker() {
+            if (profiles.isEmpty()) return
+            val imm = activity.getSystemService(AppCompatActivity.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.hideSoftInputFromWindow(nameEditText.windowToken, 0)
+            nameEditText.clearFocus()
+            val popup = ListPopupWindow(activity)
+            val adapter = object : BaseAdapter() {
+                override fun getCount(): Int = profiles.size
+                override fun getItem(position: Int): ConnectionProfile = profiles[position]
+                override fun getItemId(position: Int): Long = position.toLong()
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                    val profile = getItem(position)
+                    val isSelected = profile.id == editingProfileId
+                    val row = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), dp(9), dp(12), dp(9))
+                        setBackgroundColor(if (isSelected) TerminalTheme.ACTIVE_FILL else Color.TRANSPARENT)
+                    }
+                    val topLine = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    val title = TextView(activity).apply {
+                        text = profile.name
+                        textSize = 13.5f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(TerminalTheme.INK_PRIMARY)
+                        isSingleLine = true
+                        ellipsize = TextUtils.TruncateAt.END
+                    }
+                    val badge = TextView(activity).apply {
+                        text = if (profile.useMux) "MUX" else "SSH"
+                        textSize = 10f
+                        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                        setTextColor(if (profile.useMux) TerminalTheme.CYAN else TerminalTheme.INK_MUTED)
+                        setPadding(dp(6), dp(1), dp(6), dp(1))
+                        background = TerminalTheme.borderedBoxBackground(
+                            activity,
+                            fillColor = if (profile.useMux) TerminalTheme.ACTIVE_FILL else TerminalTheme.CANVAS,
+                            strokeColor = if (profile.useMux) TerminalTheme.CYAN else TerminalTheme.BORDER,
+                            radiusDp = 4f,
+                        )
+                    }
+                    topLine.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(8)
+                    })
+                    topLine.addView(badge)
+                    val subtitle = TextView(activity).apply {
+                        text = "${profile.user}@${profile.host}:${profile.port}"
+                        textSize = 11.5f
+                        typeface = Typeface.MONOSPACE
+                        setTextColor(TerminalTheme.INK_MUTED)
+                        isSingleLine = true
+                        ellipsize = TextUtils.TruncateAt.END
+                        setPadding(0, dp(2), 0, 0)
+                    }
+                    row.addView(topLine)
+                    row.addView(subtitle)
+                    return row
+                }
+            }
+            popup.setAdapter(adapter)
+            popup.anchorView = nameBox
+            popup.width = nameBox.width.takeIf { it > 0 } ?: ViewGroup.LayoutParams.WRAP_CONTENT
+            popup.isModal = true
+            popup.setBackgroundDrawable(
+                TerminalTheme.borderedBoxBackground(
+                    activity,
+                    fillColor = TerminalTheme.SURFACE,
+                    strokeColor = TerminalTheme.BORDER,
+                    radiusDp = 10f,
+                ),
+            )
+            popup.setOnItemClickListener { _, _, position, _ ->
+                popup.dismiss()
+                val chosen = profiles.getOrNull(position) ?: return@setOnItemClickListener
+                populateFormFromProfile(chosen)
+            }
+            popup.show()
+        }
+
+        fun currentProfileOrShowErrors(): ConnectionProfile? {
+            val result = ProfileStore.validateAndBuild(
+                existingId = editingProfileId,
+                rawName = nameEditText.text.toString(),
+                rawHost = hostInput.input.text.toString(),
+                rawUser = userInput.input.text.toString(),
+                rawPort = portInput.input.text.toString(),
+                rawRemotePath = remoteWeztermInput.input.text.toString(),
+                identityKeyName = selectedKeyName.orEmpty(),
+                useMux = selectedUseMux,
+            )
+            return when (result) {
+                is ProfileStore.ValidationResult.Invalid -> {
+                    setFieldError(
+                        hostInput.errorText,
+                        activity.getString(R.string.mux_profile_required).takeIf { result.hostBlank },
+                    )
+                    setFieldError(
+                        userInput.errorText,
+                        activity.getString(R.string.mux_profile_required).takeIf { result.userBlank },
+                    )
+                    setFieldError(
+                        portInput.errorText,
+                        activity.getString(R.string.ssh_invalid_port).takeIf { result.portInvalid },
+                    )
+                    setFieldError(remoteWeztermInput.errorText, null)
+                    null
+                }
+                is ProfileStore.ValidationResult.Valid -> {
+                    setFieldError(hostInput.errorText, null)
+                    setFieldError(userInput.errorText, null)
+                    setFieldError(portInput.errorText, null)
+                    setFieldError(remoteWeztermInput.errorText, null)
+                    result.profile
+                }
+            }
+        }
+
+        fun upsertCurrentProfile(profile: ConnectionProfile): ConnectionProfile {
+            val updated = ProfileStore.upsert(profiles, profile)
+            profiles.clear()
+            profiles.addAll(updated)
+            editingProfileId = profile.id
+            ProfileStore.persist(preferences, profiles)
+            ProfileStore.setSelectedId(preferences, profile.id)
+            updateProfileActionStates()
+            return profile
+        }
+
+        val dialog = MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.mux_connection_title)
+            .setView(ScrollView(activity).apply { addView(content) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.connect_action, null)
+            .setNeutralButton(R.string.mux_profile_save, null)
+            .create()
+        dialog.setOnShowListener {
+            dropdownArrow.setOnClickListener { showProfilePicker() }
+            addProfileButton.setOnClickListener { enterNewProfileMode(showHint = true) }
+            deleteProfileButton.setOnClickListener deleteClick@{
+                val activeId = editingProfileId ?: return@deleteClick
+                val target = profiles.firstOrNull { it.id == activeId } ?: return@deleteClick
+                val confirmDialog = MaterialAlertDialogBuilder(activity)
+                    .setTitle(R.string.host_profile_delete_title)
+                    .setMessage(activity.getString(R.string.host_profile_delete_message, target.name))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.ssh_key_delete_action) { _, _ ->
+                        val deleteResult = ProfileStore.delete(profiles, activeId)
+                        profiles.clear()
+                        profiles.addAll(deleteResult.profiles)
+                        ProfileStore.persist(preferences, profiles)
+                        val next = deleteResult.nextSelected
+                        if (next != null) {
+                            populateFormFromProfile(next)
+                        } else {
+                            ProfileStore.setSelectedId(preferences, null)
+                            enterNewProfileMode(showHint = false)
+                        }
+                        savedFeedbackText.setTextColor(TerminalTheme.EMERALD)
+                        savedFeedbackText.text = activity.getString(R.string.host_profile_deleted, target.name)
+                        savedFeedbackText.visibility = View.VISIBLE
+                    }
+                    .create()
+                confirmDialog.setOnShowListener {
+                    confirmDialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(TerminalTheme.CRIMSON)
+                }
+                confirmDialog.show()
+            }
+            muxSegment.setOnClickListener { applyModeUi(true) }
+            sshSegment.setOnClickListener { applyModeUi(false) }
+            keyField.input.setOnItemClickListener { parent, _, position, _ ->
+                val chosen = parent.getItemAtPosition(position).toString()
+                selectedKeyName = if (chosen == noKeyLabel) null else chosen
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener saveClick@{
+                val profile = currentProfileOrShowErrors() ?: return@saveClick
+                upsertCurrentProfile(profile)
+                if (nameEditText.text.toString().isBlank()) {
+                    nameEditText.setText(profile.name)
+                }
+                savedFeedbackText.setTextColor(TerminalTheme.EMERALD)
+                savedFeedbackText.text = activity.getString(R.string.mux_profile_saved, profile.name)
+                savedFeedbackText.visibility = View.VISIBLE
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener attachClick@{
+                val profile = currentProfileOrShowErrors() ?: return@attachClick
+                upsertCurrentProfile(profile)
+                if (onConnect(profile)) {
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
+    }
+}

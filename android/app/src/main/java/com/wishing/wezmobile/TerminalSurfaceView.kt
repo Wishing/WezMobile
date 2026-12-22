@@ -25,6 +25,7 @@ import android.widget.OverScroller
  */
 internal class TerminalSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Callback2 {
     var onRendererStatusChanged: ((Boolean, String) -> Unit)? = null
+    var onSurfaceGeometryChanged: (() -> Unit)? = null
     var onTerminalTapped: (() -> Unit)? = null
     var onSelectionStarted: (() -> Unit)? = null
     var onSelectionExitRequested: (() -> Unit)? = null
@@ -215,6 +216,8 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
                 // A failed native resize drops its renderer. Retry after this
                 // SurfaceView callback so the producer hand-off has settled.
                 post { attachNativeSurface(holder, width, height) }
+            } else {
+                onSurfaceGeometryChanged?.invoke()
             }
         }
     }
@@ -477,6 +480,9 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
             nativeSurfaceAttached,
             if (nativeSurfaceAttached) "WezTerm + HarfBuzz/FreeType / wgpu Vulkan" else "see WezTermAndroid logcat",
         )
+        if (nativeSurfaceAttached) {
+            onSurfaceGeometryChanged?.invoke()
+        }
     }
 
     private companion object {

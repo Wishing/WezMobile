@@ -85,7 +85,7 @@ flowchart LR
 
 ## 快速上手（2 分钟连上 Windows）
 
-1. **安装 APK**：从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-v0.4.1-android-arm64.apk`（支持 `arm64-v8a`；iOS 版本即将推出）。
+1. **安装 APK**：从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-v0.4.2-android-arm64.apk`（支持 `arm64-v8a`；iOS 版本即将推出）。
 2. **准备远端主机**：确保 Windows / Linux / macOS 主机已启用 OpenSSH Server（`sshd`）并安装了 WezTerm（`wezterm-mux-server`）。
 3. **导入 SSH 私钥**：在连接弹窗或「设置 → SSH 私钥」中导入或粘贴私钥。
 4. **远程 WezTerm 路径**（*不要双写 `\\`，也不要自己加引号*）：
@@ -101,17 +101,15 @@ flowchart LR
 
 ## 发布记录与路线图
 
-### 当前版本：`v0.4.1`
-- **Tactical Obsidian 全暗色交互体系**：单行 `44dp` 紧凑战术顶栏、统一黑曜石 1dp 描边弹窗、克制的 `↓ 底部` 悬浮胶囊与浅色系统状态栏白字适配。
-- **为 AI Agent TUI 定制的 2×8 双刻扩展键栏**：新增 `SHIF`（原生 CSI-u `Shift+Enter` 多行输入与 `Shift+Tab` 切模式）与 `DEL`，上滑符号自带硬件风右上角小角标（`~`、`:`、`|`、`?`、`\`）。
-- **桌面级智能滚动与惯性手感**：单指自动区分远端 TUI 滚轮与本地历史、双指强制翻历史、`OverScroller` 惯性减速物理与首次连接动画引导。
-- **多主机与 SSH 私钥全流程管理**：支持顶部快速切换/增删多主机配置、交互式远程 WezTerm 路径 `?` 指南，以及设置页独立 SSH 私钥增删改（改名自动同步主机引用）。
-- **移动长任务保活与自升级**：活跃会话自动开启静音前台保活与屏幕常亮，支持 GitHub Releases 应用内 SHA-256 校验一键升级；底层共享 Rust 引擎已就绪，iOS 版（Swift + Metal）即将推出。
+### 当前版本：`v0.4.2`
+- **Wi-Fi ↔ 5G 与 VPN 切换秒级重连**：主动监听默认网络切换以及 VPN 连接/断开/节点切换事件（兼容分流 VPN），跳过 TCP 死等超时，立刻清理旧连接并无感重连 SSHMUX。
+- **更稳的后台保活**：开启 15 秒 SSH 心跳包，并在活跃会话期间持有轻量 `PARTIAL_WAKE_LOCK` 与低延迟 `WifiLock`，显著减少切后台或锁屏时的静默断连。
+- **切回前台零闪烁、不滚屏**：消除从后台切回前台时的冗余远端 PTY Resize 与占位帧闪烁，彻底解决 Windows ConPTY 下 TUI 重排与大量滚屏问题。
 
 ### 接下来规划
 - **iOS 客户端**：基于同一套共享 Rust 核心（`wezmobile-*`）打造的原生 Swift / SwiftUI + Metal 版本。
 - **双指捏合缩放字号**：直接在终端视口内实时缩放字体大小。
-- **扩展键轻触震动与切网快速重连**：提升盲操手感，进一步缩短 Wi-Fi ↔ 5G 切换恢复时间。
+- **扩展键轻触震动**：进一步提升盲操手感。
 
 ---
 

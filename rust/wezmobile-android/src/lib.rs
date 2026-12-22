@@ -2995,12 +2995,15 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSurfaceCrea
         let ptr = unsafe { ANativeWindow_fromSurface(env.get_raw(), surface.as_raw()) };
         let ptr =
             NonNull::new(ptr).ok_or_else(|| anyhow!("ANativeWindow_fromSurface returned null"))?;
+        let mux_ready = MUX_READY.load(Ordering::SeqCst);
         let mut renderer = Renderer::new(ptr, width, height, density_dpi, &terminal)?;
-        renderer.render()?;
+        if !mux_ready {
+            renderer.render()?;
+        }
         RENDERER.with(|slot| {
             slot.borrow_mut().replace(renderer);
         });
-        if !MUX_READY.load(Ordering::SeqCst) {
+        if !mux_ready {
             // The local model is the SSH mirror or idle artwork. During
             // SSHMUX the real pane snapshot drives interaction state;
             // observing this placeholder would report offset zero and clear
@@ -3015,23 +3018,15 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSurfaceCrea
         // not to this new Vulkan swapchain. Force one fresh remote snapshot so
         // a still-live SSHMUX session immediately replaces the idle model.
         LAST_MUX_SNAPSHOT.with(|last| last.borrow_mut().take());
-        if MUX_READY.load(Ordering::SeqCst) {
+        if mux_ready {
             if let Err(error) = pump_mux_terminal() {
                 let message = format!("{error:#}");
                 log::warn!("unable to restore SSHMUX terminal after Surface creation: {message}");
-                report_mux_transport_failure(message);
             }
         }
-        // Surface ownership is already valid at this point. A transient
-        // network/SSHMUX resize error must not report the renderer as absent;
-        // doing so desynchronizes Kotlin from the native producer and makes a
-        // later create attempt connect Vulkan twice to one ANativeWindow.
-        if let Err(error) = resize_remote_pty_if_ready() {
-            log::warn!(
-                "unable to resize remote PTY after Surface creation: {:#}",
-                error
-            );
-        }
+        // Surface ownership is already valid at this point. Kotlin triggers
+        // nativeSyncRemotePtySize() after IME/layout settles to avoid rapid
+        // ConPTY reflow storms during app switches.
         log::info!(
             "WezTerm/HarfBuzz/FreeType atlas is ready revision={} grid={}x{} occupied={} cursor={},{}",
             UPSTREAM_WEZTERM_REVISION,
@@ -3072,7 +3067,11 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSurfaceChan
             LAST_VIEW_SNAPSHOT.with(|last| {
                 last.borrow_mut().replace(terminal);
             });
-            renderer.render()
+            if !MUX_READY.load(Ordering::SeqCst) {
+                renderer.render()
+            } else {
+                Ok(())
+            }
         })
     });
 
@@ -3084,12 +3083,6 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSurfaceChan
         return JNI_FALSE;
     }
 
-    if let Err(error) = resize_remote_pty_if_ready() {
-        log::warn!(
-            "unable to resize remote PTY after Surface change: {:#}",
-            error
-        );
-    }
     if MUX_READY.load(Ordering::SeqCst) {
         // The block above uploaded the local TERMINAL model, which during
         // SSHMUX is a stale placeholder; the forced/normal remote resize
@@ -3128,6 +3121,16 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSurfaceDest
         log::info!("destroyed wgpu Surface while retaining the WezTerm terminal model");
         Ok(())
     });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSyncRemotePtySize(
+    mut env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jstring {
+    ffi_error_string(&mut env, "nativeSyncRemotePtySize", || {
+        resize_remote_pty_if_ready()
+    })
 }
 
 #[unsafe(no_mangle)]

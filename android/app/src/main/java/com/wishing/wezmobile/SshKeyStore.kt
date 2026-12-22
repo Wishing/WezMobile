@@ -3,14 +3,10 @@ package com.wishing.wezmobile
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import org.json.JSONArray
 import java.io.File
 
 internal object SshKeyStore {
     private const val MAX_KEY_BYTES = 64 * 1024
-    private const val PREFERENCES_NAME = "ssh_endpoint"
-    private const val PREFERENCE_IDENTITY_KEY = "identity_key_name"
-    private const val PREFERENCE_MUX_PROFILES = "mux_profiles"
 
     data class KeyInfo(
         val name: String,
@@ -78,7 +74,7 @@ internal object SshKeyStore {
 
     fun deleteKeyAndCleanupRefs(context: Context, name: String): Boolean {
         val deleted = deleteKey(context, name)
-        syncProfileKeyReference(context, name, "")
+        ProfileStore.syncIdentityKeyReference(context, name, "")
         return deleted
     }
 
@@ -91,38 +87,9 @@ internal object SshKeyStore {
         val savedName = saveKeyContent(context, newName, pemText)
         if (savedName != oldName) {
             deleteKey(context, oldName)
-            syncProfileKeyReference(context, oldName, savedName)
+            ProfileStore.syncIdentityKeyReference(context, oldName, savedName)
         }
         savedName
-    }
-
-    private fun syncProfileKeyReference(context: Context, oldName: String, newName: String) {
-        val prefs = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-        val editor = prefs.edit()
-        var changed = false
-        if (prefs.getString(PREFERENCE_IDENTITY_KEY, "") == oldName) {
-            editor.putString(PREFERENCE_IDENTITY_KEY, newName)
-            changed = true
-        }
-        val encoded = prefs.getString(PREFERENCE_MUX_PROFILES, null)
-        if (!encoded.isNullOrBlank()) {
-            runCatching {
-                val array = JSONArray(encoded)
-                var profilesChanged = false
-                for (i in 0 until array.length()) {
-                    val item = array.optJSONObject(i) ?: continue
-                    if (item.optString("identityKeyName") == oldName) {
-                        item.put("identityKeyName", newName)
-                        profilesChanged = true
-                    }
-                }
-                if (profilesChanged) {
-                    editor.putString(PREFERENCE_MUX_PROFILES, array.toString())
-                    changed = true
-                }
-            }
-        }
-        if (changed) editor.apply()
     }
 
     fun knownHostsEntryCount(context: Context): Int {

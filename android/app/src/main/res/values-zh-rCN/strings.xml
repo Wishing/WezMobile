@@ -102,6 +102,7 @@
     <string name="mux_reconnect_cleaning_up">正在清理旧连接，远端会话保持运行…</string>
     <string name="mux_reconnect_missing_endpoint">无法自动重连：保存的连接信息不完整</string>
     <string name="mux_reconnect_cancelled">已停止自动重连</string>
+    <string name="mux_reconnect_network_changed">网络已切换，正在快速重连…</string>
     <string name="mux_stop_reconnect">停止重连</string>
     <string name="mux_connection_lost">远程连接已断开</string>
 

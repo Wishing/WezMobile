@@ -85,7 +85,7 @@ flowchart LR
 
 ## Quick Start (2 Minutes to Windows)
 
-1. **Install the APK**: Download `WezMobile-v0.4.1-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`; iOS coming soon).
+1. **Install the APK**: Download `WezMobile-v0.4.2-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`; iOS coming soon).
 2. **Prepare the host**: Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed on your Windows, Linux, or macOS machine.
 3. **Add your SSH private key**: Open **Connect → Paste / Import key** (or **Settings → SSH Private Keys**).
 4. **Remote WezTerm path** *(do not double-escape `\\` or wrap in quotes)*:
@@ -101,17 +101,15 @@ flowchart LR
 
 ## Releases & Roadmap
 
-### Current Release: `v0.4.1`
-- **Tactical Obsidian UI & Chrome**: Single-row `44dp` tactical top bar, unified 1dp bordered Obsidian dialogs across host management, auth prompts, and private keys, calm `↓ Bottom` scrollback pill, and crisp white status bar icons in Light Mode.
-- **2×8 Dual-Legend Extra Keys for AI Agents**: Dedicated `SHIF` (native CSI-u `Shift+Enter` multi-line prompts & `Shift+Tab` mode switching) and `DEL`, plus subtle hardware-style top-right corner hints (`~`, `:`, `|`, `?`, `\`).
-- **Desktop-Grade Smart Scrolling**: Automatic 1-finger TUI wheel vs. local history switching, 2-finger forced history scroll, native `OverScroller` inertial fling physics, and a first-run 60fps Canvas gesture guide.
-- **Profile-First Multi-Host & SSH Key Manager**: Rich 2-line host switcher with inline add/delete/rename, interactive Remote WezTerm path `?` guide, and full Settings SSH Private Key CRUD with automatic host-profile reference sync.
-- **Keep-Alive, Self-Update & Cross-Platform Core**: Silent foreground keep-alive service + automatic screen-on during active sessions, SHA-256 verified in-app updates with a bounded changelog pane, and a shared Rust engine ready for the upcoming **iOS (Swift + Metal)** app.
+### Current Release: `v0.4.2`
+- **Instant Wi-Fi ↔ 5G & VPN Reconnect**: Actively monitors default network transitions and VPN connect/disconnect/switch events (including split-tunnel VPNs) to tear down stale sockets and reattach SSHMUX immediately instead of waiting for TCP timeouts.
+- **Stronger Background Keep-Alive**: Enables 15-second SSH keepalive heartbeats and acquires lightweight `PARTIAL_WAKE_LOCK` + low-latency `WifiLock` while sessions are active to prevent silent drops when switching apps or locking the screen.
+- **Flicker-Free Foreground Resume**: Eliminates redundant remote PTY resizes and placeholder flashes when returning from background, preventing Windows ConPTY TUI reflow and scroll jumps.
 
 ### Upcoming
 - **iOS Client**: Native Swift / SwiftUI + Metal shell powered by the same shared Rust core (`wezmobile-*`).
 - **Pinch-to-Zoom**: Direct two-finger font scaling inside the terminal viewport.
-- **Haptic Extra Keys & Fast Network-Switch Reconnect**: Tactile keypress feedback and instant Wi-Fi ↔ 5G session recovery.
+- **Haptic Extra Keys**: Tactile keypress feedback for faster blind typing.
 
 ---
 

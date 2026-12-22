@@ -39,6 +39,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
@@ -53,29 +54,6 @@ import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.math.max
 
-private data class ObsidianTextField(
-    val container: LinearLayout,
-    val input: EditText,
-    val errorText: TextView,
-)
-
-private data class ObsidianDropdownField(
-    val container: LinearLayout,
-    val input: android.widget.AutoCompleteTextView,
-    val errorText: TextView,
-)
-
-private data class MuxConnectionProfile(
-    val id: String = java.util.UUID.randomUUID().toString(),
-    val name: String,
-    val host: String,
-    val user: String,
-    val port: Int,
-    val remoteWeztermPath: String,
-    val identityKeyName: String = "",
-    val useMux: Boolean = true,
-)
-
 class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private var statusDot: View? = null
@@ -89,15 +67,48 @@ class MainActivity : AppCompatActivity() {
     private lateinit var muxTabCounter: TextView
     private lateinit var topBarSpacer: View
     private lateinit var terminalContainer: FrameLayout
+    private lateinit var rootView: FrameLayout
     private lateinit var terminalSurface: TerminalSurfaceView
     private lateinit var terminalKeyboard: TerminalKeyboardView
     private var gestureHintOverlay: GestureHintOverlay? = null
 
+    private var windowHasFocus = false
+    private var lastSafeLeft = 0
+    private var lastSafeTop = 0
+    private var lastSafeRight = 0
+    private var lastSafeBottom = 0
+    private var lastActiveImeBottom = 0
+    private var imeCurrentlyVisible = false
+    private var imeWasVisibleBeforeBackground = false
+    private var imeRestoreGraceActive = false
+
+    private val syncRemotePtySizeRunnable = Runnable {
+        if (activityStarted && windowHasFocus && rendererReady && !imeRestoreGraceActive) {
+            NativeBridge.nativeSyncRemotePtySize()
+        }
+    }
+
+    private val releaseFrozenImePadding = Runnable {
+        imeRestoreGraceActive = false
+        if (!imeCurrentlyVisible && lastActiveImeBottom > 0) {
+            lastActiveImeBottom = 0
+            applyRootWindowPadding()
+        }
+        scheduleRemotePtyResizeSync()
+    }
+
     private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var authChallenges: AuthChallengeController
+    private lateinit var selectionController: TerminalSelectionController
+    private lateinit var networkMonitor: NetworkChangeMonitor
+    private var pendingNetworkReconnect = false
+    private val muxReconnect = MuxReconnectController(
+        scheduleDelayed = { delayMs, action -> mainHandler.postDelayed(action, delayMs) },
+        cancelScheduled = { action -> mainHandler.removeCallbacks(action) },
+    )
     private var rendererDetail = ""
     private var activeSshSessionLabel: String? = null
     private var pollPausedForChallenge = false
-    private var activeChallengeDialog: AlertDialog? = null
     private var remoteWasReady = false
     private var muxTabCount = 0
     private var activeMuxTabIndex = 1
@@ -107,12 +118,7 @@ class MainActivity : AppCompatActivity() {
     private var appliedTerminalZoom = Int.MIN_VALUE
     private var rendererReady = false
     private var activityStarted = false
-    private var selectionActionMode: ActionMode? = null
-    private var muxReconnectAttempt = 0
-    private var muxReconnectScheduled = false
-    private var muxAutoReconnectStarting = false
     private var lastViewportOffset = 0
-    private var pendingViewportSaveAfterPermission = false
     private var keepAliveServiceRunning = false
     private var lastKeepAliveSummary = ""
     private var notificationPermissionRequested = false
@@ -138,71 +144,6 @@ class MainActivity : AppCompatActivity() {
                 )
             }
     }
-
-    private val retryMuxConnection = Runnable {
-        muxReconnectScheduled = false
-        maybeAutoReconnectMux()
-    }
-
-    private val terminalSelectionCallback =
-        object : ActionMode.Callback2() {
-            override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
-                menu.add(0, ACTION_COPY, 0, R.string.selection_copy)
-                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-                menu.add(0, ACTION_PASTE, 1, R.string.selection_paste)
-                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-                menu.add(0, ACTION_SELECT_ALL, 2, R.string.selection_select_all)
-                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-                menu.add(0, ACTION_SAVE, 3, R.string.selection_save)
-                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-                menu.add(0, ACTION_CANCEL, 4, R.string.selection_cancel)
-                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-                return true
-            }
-
-            override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
-                menu.findItem(ACTION_PASTE)?.isEnabled = clipboardText() != null
-                return true
-            }
-
-            override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean =
-                when (item.itemId) {
-                    ACTION_COPY -> {
-                        copyTerminalSelection()
-                        true
-                    }
-                    ACTION_PASTE -> {
-                        pasteClipboardIntoTerminal()
-                        true
-                    }
-                    ACTION_SELECT_ALL -> {
-                        if (terminalSurface.selectAllVisible()) mode.invalidateContentRect()
-                        true
-                    }
-                    ACTION_SAVE -> {
-                        saveTerminalViewport()
-                        true
-                    }
-                    ACTION_CANCEL -> {
-                        mode.finish()
-                        true
-                    }
-                    else -> false
-                }
-
-            override fun onDestroyActionMode(mode: ActionMode) {
-                if (selectionActionMode === mode) selectionActionMode = null
-                terminalSurface.clearSelectionMode()
-            }
-
-            override fun onGetContentRect(
-                mode: ActionMode,
-                view: View,
-                outRect: Rect,
-            ) {
-                terminalSurface.selectionContentRect(outRect)
-            }
-        }
 
     private val pollSshEvents =
         object : Runnable {
@@ -233,6 +174,7 @@ class MainActivity : AppCompatActivity() {
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
         }
+        rootView = root
         val contentColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -258,6 +200,17 @@ class MainActivity : AppCompatActivity() {
             ),
         )
         terminalSurface = TerminalSurfaceView(this)
+        authChallenges = AuthChallengeController(this) { message -> statusText.text = message }
+        selectionController = TerminalSelectionController(
+            activity = this,
+            terminalSurface = terminalSurface,
+            mainHandler = mainHandler,
+            onStatusMessage = { message -> statusText.text = message },
+        )
+        networkMonitor = NetworkChangeMonitor(this, mainHandler) {
+            handleNetworkChanged()
+        }
+        networkMonitor.start()
         terminalContainer.addView(
             terminalSurface,
             FrameLayout.LayoutParams(
@@ -350,7 +303,7 @@ class MainActivity : AppCompatActivity() {
                 when {
                     NativeBridge.nativeMuxHasSession() -> showMuxDetachConfirmation()
                     NativeBridge.nativeSshHasSession() -> showDisconnectConfirmation()
-                    muxReconnectScheduled || muxAutoReconnectStarting -> {
+                    muxReconnect.isActive -> {
                         disableMuxAutoReconnect()
                         statusText.text = getString(R.string.mux_reconnect_cancelled)
                         updateConnectionControls()
@@ -514,26 +467,37 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             if (ready) {
-                // Returning from settings (or a recreated Surface) must always
-                // end with one explicit resize so the remote PTY follows the
-                // new cell grid even if the Surface path already applied it.
-                applyTerminalZoomFromPreferences(force = true)
+                applyTerminalZoomFromPreferences(force = false)
+                scheduleRemotePtyResizeSync()
                 maybeAutoReconnectMux()
             }
         }
+        terminalSurface.onSurfaceGeometryChanged = {
+            scheduleRemotePtyResizeSync()
+        }
 
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
             val safe = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or
                     WindowInsetsCompat.Type.displayCutout(),
             )
-            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(
-                safe.left,
-                safe.top,
-                safe.right,
-                max(safe.bottom, ime.bottom),
-            )
+            lastSafeLeft = safe.left
+            lastSafeTop = safe.top
+            lastSafeRight = safe.right
+            lastSafeBottom = safe.bottom
+            val imeBottom = windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            if (imeBottom > 0) {
+                imeCurrentlyVisible = true
+                lastActiveImeBottom = imeBottom
+                imeRestoreGraceActive = false
+                mainHandler.removeCallbacks(releaseFrozenImePadding)
+            } else {
+                imeCurrentlyVisible = false
+                if (activityStarted && windowHasFocus && !imeRestoreGraceActive) {
+                    lastActiveImeBottom = 0
+                }
+            }
+            applyRootWindowPadding()
             windowInsets
         }
 
@@ -548,7 +512,7 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         activityStarted = true
         mainHandler.removeCallbacks(pollSshEvents)
-        if (NativeBridge.nativeSshHasSession() && activeChallengeDialog == null) {
+        if (NativeBridge.nativeSshHasSession() && !authChallenges.isShowing) {
             val pendingEvent = NativeBridge.nativeSshPendingEvent()
             if (pendingEvent != null) {
                 handleSshEvent(pendingEvent)
@@ -557,14 +521,24 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (NativeBridge.nativeMuxReady()) {
-            pendingMuxRestoreRemoteTabId = preferredMuxTabId().takeIf { it >= 0L }
-            restorePreferredMuxTab()
+            val preferred = preferredMuxTabId().takeIf { it >= 0L }
+            if (preferred != null && activeMuxRemoteTabId != preferred) {
+                pendingMuxRestoreRemoteTabId = preferred
+                restorePreferredMuxTab()
+            }
             NativeBridge.nativeMuxCurrentTabs()?.let(::restoreMuxTabs)
         }
         updateTerminalInputState()
         updateConnectionControls()
         mainHandler.post(pollSshEvents)
-        terminalSurface.post { maybeAutoReconnectMux() }
+        terminalSurface.post {
+            if (pendingNetworkReconnect) {
+                pendingNetworkReconnect = false
+                handleNetworkChanged()
+            } else {
+                maybeAutoReconnectMux()
+            }
+        }
     }
 
     override fun onPause() {
@@ -576,7 +550,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         applyTerminalZoomFromPreferences()
         AppUpdater.resumePendingInstall(this)
-        if (NativeBridge.nativeMuxHasSession() && activeChallengeDialog == null) {
+        if (NativeBridge.nativeMuxHasSession() && !authChallenges.isShowing) {
             NativeBridge.nativeMuxPendingEvent()?.let(::handleMuxEvent)
         }
     }
@@ -588,19 +562,71 @@ class MainActivity : AppCompatActivity() {
         NativeBridge.nativeSetTerminalZoom(percent)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        windowHasFocus = hasFocus
+        if (!hasFocus) {
+            if (imeCurrentlyVisible) imeWasVisibleBeforeBackground = true
+            mainHandler.removeCallbacks(syncRemotePtySizeRunnable)
+        } else {
+            if (imeWasVisibleBeforeBackground) {
+                imeWasVisibleBeforeBackground = false
+                imeRestoreGraceActive = true
+                terminalSurface.post {
+                    if (activityStarted && windowHasFocus) {
+                        terminalSurface.showSoftInput()
+                    }
+                }
+                mainHandler.removeCallbacks(releaseFrozenImePadding)
+                mainHandler.postDelayed(releaseFrozenImePadding, IME_RESTORE_GRACE_MS)
+            } else {
+                imeRestoreGraceActive = false
+                mainHandler.removeCallbacks(releaseFrozenImePadding)
+                if (!imeCurrentlyVisible && lastActiveImeBottom > 0) {
+                    lastActiveImeBottom = 0
+                    applyRootWindowPadding()
+                }
+                if (::rootView.isInitialized) {
+                    WindowInsetsControllerCompat(window, rootView).hide(WindowInsetsCompat.Type.ime())
+                }
+                scheduleRemotePtyResizeSync()
+            }
+        }
+    }
+
+    private fun applyRootWindowPadding() {
+        if (::rootView.isInitialized) {
+            rootView.setPadding(
+                lastSafeLeft,
+                lastSafeTop,
+                lastSafeRight,
+                max(lastSafeBottom, lastActiveImeBottom),
+            )
+        }
+    }
+
+    private fun scheduleRemotePtyResizeSync() {
+        mainHandler.removeCallbacks(syncRemotePtySizeRunnable)
+        if (activityStarted && windowHasFocus && rendererReady && !imeRestoreGraceActive) {
+            mainHandler.postDelayed(syncRemotePtySizeRunnable, REMOTE_RESIZE_DEBOUNCE_MS)
+        }
+    }
+
     override fun onStop() {
         persistComposerDrafts(terminalKeyboard.composerDraftSnapshot())
+        if (imeCurrentlyVisible) imeWasVisibleBeforeBackground = true
         activityStarted = false
-        mainHandler.removeCallbacks(retryMuxConnection)
-        muxReconnectScheduled = false
-        finishTerminalSelection()
+        mainHandler.removeCallbacks(syncRemotePtySizeRunnable)
+        mainHandler.removeCallbacks(releaseFrozenImePadding)
+        muxReconnect.cancelPending()
+        selectionController.finishSelection()
         mainHandler.removeCallbacks(pollSshEvents)
         super.onStop()
     }
 
     override fun onDestroy() {
-        activeChallengeDialog?.dismiss()
-        activeChallengeDialog = null
+        networkMonitor.stop()
+        authChallenges.dismissActive()
         if (isFinishing) {
             TerminalSessionService.stop(this)
         }
@@ -608,945 +634,65 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showConnectionDialog() {
-        val preferences = getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
-        val debugIdentity = debugIdentityFile()
-        val muxProfiles = loadMuxProfiles(preferences)
-        val selectedKey = preferences.getString(
-            PREFERENCE_MUX_SELECTED_PROFILE,
-            DEFAULT_WINDOWS_PROFILE_NAME,
-        )
-        val selectedMuxProfile =
-            muxProfiles.firstOrNull { it.id == selectedKey || it.name == selectedKey }
-                ?: muxProfiles.firstOrNull()
-        var editingProfileId: String? = selectedMuxProfile?.id
-        var selectedUseMux = selectedMuxProfile?.useMux ?: true
-        val savedUser = selectedMuxProfile?.user
-            ?: preferences.getString(PREFERENCE_USER, "").orEmpty()
-        val savedHost = selectedMuxProfile?.host
-            ?: preferences.getString(PREFERENCE_HOST, "").orEmpty()
-        val savedPort = selectedMuxProfile?.port
-            ?: preferences.getInt(PREFERENCE_PORT, 22)
-        val savedProfileName = selectedMuxProfile?.name.orEmpty()
-        val defaultRemoteWezterm = "wezterm"
-        val savedRemoteWezterm = selectedMuxProfile?.remoteWeztermPath?.ifBlank { null }
-            ?: preferences.getString(PREFERENCE_REMOTE_WEZTERM, defaultRemoteWezterm)
-                .orEmpty()
-                .ifBlank { defaultRemoteWezterm }
-
-        val nameLabelView = TextView(this).apply {
-            setText(R.string.host_profile_name_label)
-            textSize = 11f
-            setTextColor(TerminalTheme.INK_MUTED)
-            setPadding(dp(2), 0, 0, dp(4))
-        }
-        val nameBox = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = TerminalTheme.borderedBoxBackground(
-                this@MainActivity,
-                fillColor = TerminalTheme.CANVAS,
-                strokeColor = TerminalTheme.BORDER,
-                radiusDp = 8f,
-            )
-        }
-        val nameEditText = EditText(this).apply {
-            setText(savedProfileName)
-            setHint(R.string.host_alias_placeholder)
-            setHintTextColor(0x807D8590.toInt())
-            setTextColor(TerminalTheme.INK_PRIMARY)
-            textSize = 13.5f
-            isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT
-            background = null
-            setPadding(dp(10), dp(9), dp(4), dp(9))
-            setOnFocusChangeListener { _, hasFocus ->
-                nameBox.background = TerminalTheme.borderedBoxBackground(
-                    this@MainActivity,
-                    fillColor = TerminalTheme.CANVAS,
-                    strokeColor = if (hasFocus) TerminalTheme.CYAN else TerminalTheme.BORDER,
-                    radiusDp = 8f,
-                )
-            }
-        }
-        val dropdownArrow = TextView(this).apply {
-            text = "▾"
-            textSize = 13f
-            setTextColor(TerminalTheme.INK_MUTED)
-            gravity = Gravity.CENTER
-            setPadding(dp(8), dp(8), dp(10), dp(8))
-        }
-        nameBox.addView(nameEditText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        nameBox.addView(dropdownArrow)
-
-        val addProfileButton = Button(this).apply {
-            text = "+"
-            textSize = 17f
-            minHeight = 0
-            minWidth = 0
-            setPadding(0, 0, 0, 0)
-            contentDescription = getString(R.string.host_profile_add_desc)
-            TerminalTheme.styleTacticalButton(this, mono = true)
-        }
-        val deleteProfileButton = android.widget.ImageButton(this).apply {
-            setImageResource(R.drawable.ic_delete_outline)
-            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(9), dp(9), dp(9), dp(9))
-            contentDescription = getString(R.string.host_profile_delete_desc)
-            background = TerminalTheme.borderedBoxBackground(
-                this@MainActivity,
-                fillColor = TerminalTheme.SURFACE,
-                strokeColor = TerminalTheme.BORDER,
-                radiusDp = 8f,
-            )
-        }
-        val nameActionRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(nameBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(6)
-            })
-            addView(addProfileButton, LinearLayout.LayoutParams(dp(38), dp(40)).apply {
-                marginEnd = dp(5)
-            })
-            addView(deleteProfileButton, LinearLayout.LayoutParams(dp(38), dp(40)))
-        }
-        val profileHeaderContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(nameLabelView)
-            addView(nameActionRow)
-        }
-
-        val hostInput = obsidianTextField(
-            label = getString(R.string.ssh_host),
-            value = savedHost,
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
-            mono = true,
-        )
-        val portInput = obsidianTextField(
-            label = getString(R.string.ssh_port),
-            value = savedPort.toString(),
-            inputType = InputType.TYPE_CLASS_NUMBER,
-            mono = true,
-        )
-        val userInput = obsidianTextField(
-            label = getString(R.string.ssh_user),
-            value = savedUser,
-            inputType = InputType.TYPE_CLASS_TEXT,
-            mono = true,
-        )
-        lateinit var remoteWeztermInput: ObsidianTextField
-        remoteWeztermInput = obsidianTextField(
-            label = getString(R.string.mux_remote_wezterm_path),
-            value = savedRemoteWezterm,
-            placeholder = "wezterm",
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
-            mono = true,
-            helpContentDescription = getString(R.string.mux_remote_wezterm_help_desc),
-            onHelpClick = {
-                MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.mux_remote_wezterm_help_title)
-                    .setMessage(R.string.mux_remote_wezterm_help_body)
-                    .setNeutralButton(R.string.mux_remote_wezterm_use_default) { _, _ ->
-                        remoteWeztermInput.input.setText("wezterm")
-                        remoteWeztermInput.errorText.visibility = View.GONE
-                    }
-                    .setPositiveButton(R.string.gesture_guide_dismiss, null)
-                    .show()
+        ConnectionDialog.show(
+            activity = this,
+            onImportKeyFromFile = { onImported ->
+                onKeyImportedCallback = onImported
+                importKeyLauncher.launch(arrayOf("*/*"))
             },
+            onKeyImported = { imported ->
+                statusText.text = getString(R.string.ssh_key_imported_status, imported)
+            },
+            onConnect = { profile -> startConnectionFromProfile(profile) },
         )
-
-        val noKeyLabel = getString(R.string.ssh_key_none_password)
-        var selectedKeyName = selectedMuxProfile?.identityKeyName?.ifBlank { null }
-            ?: preferences.getString(PREFERENCE_IDENTITY_KEY, "").orEmpty().ifBlank { null }
-        fun keyDropdownItems(): List<String> = listOf(noKeyLabel) + SshKeyStore.listKeyNames(this)
-        val keyField = obsidianDropdownField(
-            label = getString(R.string.ssh_key_field_label),
-            items = keyDropdownItems(),
-            value = selectedKeyName ?: noKeyLabel,
-            editable = false,
-            inputType = InputType.TYPE_NULL,
-            mono = true,
-        )
-        fun refreshKeyDropdown(selectName: String?) {
-            selectedKeyName = selectName?.ifBlank { null }
-            val items = keyDropdownItems()
-            keyField.input.setAdapter(
-                android.widget.ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, items),
-            )
-            keyField.input.setText(selectedKeyName ?: noKeyLabel, false)
-        }
-
-        val keyActionsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, 0)
-            addView(
-                Button(this@MainActivity).apply {
-                    setText(R.string.ssh_key_import_file)
-                    textSize = 12f
-                    maxLines = 1
-                    minHeight = 0
-                    minWidth = 0
-                    setPadding(dp(8), 0, dp(8), 0)
-                    TerminalTheme.styleTacticalButton(this, mono = false)
-                    setOnClickListener {
-                        onKeyImportedCallback = { imported -> refreshKeyDropdown(imported) }
-                        importKeyLauncher.launch(arrayOf("*/*"))
-                    }
-                },
-                LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(5) },
-            )
-            addView(
-                Button(this@MainActivity).apply {
-                    setText(R.string.ssh_key_paste)
-                    textSize = 12f
-                    maxLines = 1
-                    minHeight = 0
-                    minWidth = 0
-                    setPadding(dp(8), 0, dp(8), 0)
-                    TerminalTheme.styleTacticalButton(this, mono = false)
-                    setOnClickListener {
-                        SshKeyDialogs.showEditorDialog(this@MainActivity, existingName = null) { imported ->
-                            statusText.text = getString(R.string.ssh_key_imported_status, imported)
-                            refreshKeyDropdown(imported)
-                        }
-                    }
-                },
-                LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(5) },
-            )
-        }
-
-        val keyPane = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = TerminalTheme.borderedBoxBackground(
-                this@MainActivity,
-                fillColor = TerminalTheme.CANVAS,
-                strokeColor = TerminalTheme.BORDER,
-                radiusDp = 10f,
-            )
-            setPadding(dp(12), dp(10), dp(12), dp(12))
-            addView(keyField.container)
-            addView(keyActionsRow)
-        }
-
-        val muxSegment = TextView(this).apply {
-            text = "MUX"
-            textSize = 12f
-            typeface = android.graphics.Typeface.create(
-                android.graphics.Typeface.MONOSPACE,
-                android.graphics.Typeface.BOLD,
-            )
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-        }
-        val sshSegment = TextView(this).apply {
-            text = "SSH"
-            textSize = 12f
-            typeface = android.graphics.Typeface.create(
-                android.graphics.Typeface.MONOSPACE,
-                android.graphics.Typeface.BOLD,
-            )
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-        }
-        val modeGroup = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = TerminalTheme.borderedBoxBackground(
-                this@MainActivity,
-                fillColor = TerminalTheme.CANVAS,
-                strokeColor = TerminalTheme.BORDER,
-                radiusDp = 8f,
-            )
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-            addView(muxSegment, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(sshSegment, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        fun styleModeSegments(useMux: Boolean) {
-            if (useMux) {
-                muxSegment.background = TerminalTheme.borderedBoxBackground(
-                    this@MainActivity,
-                    fillColor = TerminalTheme.ACTIVE_FILL,
-                    strokeColor = TerminalTheme.CYAN,
-                    radiusDp = 6f,
-                )
-                muxSegment.setTextColor(TerminalTheme.CYAN)
-                sshSegment.background = null
-                sshSegment.setTextColor(TerminalTheme.INK_MUTED)
-            } else {
-                sshSegment.background = TerminalTheme.borderedBoxBackground(
-                    this@MainActivity,
-                    fillColor = TerminalTheme.ACTIVE_FILL,
-                    strokeColor = TerminalTheme.CYAN,
-                    radiusDp = 6f,
-                )
-                sshSegment.setTextColor(TerminalTheme.CYAN)
-                muxSegment.background = null
-                muxSegment.setTextColor(TerminalTheme.INK_MUTED)
-            }
-        }
-        styleModeSegments(selectedUseMux)
-
-        val hostPortRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(
-                hostInput.container,
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.9f).apply {
-                    marginEnd = dp(8)
-                },
-            )
-            addView(
-                portInput.container,
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f),
-            )
-        }
-        val savedFeedbackText = TextView(this).apply {
-            textSize = 12f
-            setTextColor(TerminalTheme.EMERALD)
-            setPadding(0, dp(6), 0, 0)
-            visibility = View.GONE
-        }
-
-        remoteWeztermInput.container.visibility = if (selectedUseMux) View.VISIBLE else View.GONE
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(10), dp(20), dp(4))
-            addView(
-                profileHeaderContainer,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(12) },
-            )
-            addView(
-                modeGroup,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(12) },
-            )
-            addView(
-                hostPortRow,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(8) },
-            )
-            addView(
-                userInput.container,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(8) },
-            )
-            addView(
-                remoteWeztermInput.container,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(10) },
-            )
-            addView(keyPane)
-            addView(savedFeedbackText)
-        }
-
-        fun applyModeUi(useMux: Boolean) {
-            selectedUseMux = useMux
-            styleModeSegments(useMux)
-            remoteWeztermInput.container.visibility = if (useMux) View.VISIBLE else View.GONE
-            if (!useMux) {
-                remoteWeztermInput.errorText.visibility = View.GONE
-            }
-        }
-
-        fun setFieldError(errorView: TextView, message: String?) {
-            if (message.isNullOrBlank()) {
-                errorView.visibility = View.GONE
-            } else {
-                errorView.text = message
-                errorView.visibility = View.VISIBLE
-            }
-        }
-
-        fun updateProfileActionStates() {
-            val canDelete = editingProfileId != null && muxProfiles.any { it.id == editingProfileId }
-            deleteProfileButton.isEnabled = canDelete
-            deleteProfileButton.imageTintList = android.content.res.ColorStateList.valueOf(
-                if (canDelete) TerminalTheme.CRIMSON else TerminalTheme.INK_MUTED,
-            )
-            deleteProfileButton.alpha = if (canDelete) 1f else 0.35f
-            val hasProfiles = muxProfiles.isNotEmpty()
-            dropdownArrow.isEnabled = hasProfiles
-            dropdownArrow.alpha = if (hasProfiles) 1f else 0.35f
-        }
-        updateProfileActionStates()
-
-        fun populateFormFromProfile(profile: MuxConnectionProfile) {
-            editingProfileId = profile.id
-            nameEditText.setText(profile.name)
-            hostInput.input.setText(profile.host)
-            setFieldError(hostInput.errorText, null)
-            userInput.input.setText(profile.user)
-            setFieldError(userInput.errorText, null)
-            portInput.input.setText(profile.port.toString())
-            setFieldError(portInput.errorText, null)
-            remoteWeztermInput.input.setText(profile.remoteWeztermPath.ifBlank { defaultRemoteWezterm })
-            setFieldError(remoteWeztermInput.errorText, null)
-            applyModeUi(profile.useMux)
-            refreshKeyDropdown(profile.identityKeyName)
-            savedFeedbackText.visibility = View.GONE
-            preferences.edit()
-                .putString(PREFERENCE_MUX_SELECTED_PROFILE, profile.id)
-                .apply()
-            updateProfileActionStates()
-        }
-
-        fun enterNewProfileMode(showHint: Boolean) {
-            editingProfileId = null
-            nameEditText.setText("")
-            hostInput.input.setText("")
-            portInput.input.setText("22")
-            setFieldError(hostInput.errorText, null)
-            setFieldError(userInput.errorText, null)
-            setFieldError(portInput.errorText, null)
-            setFieldError(remoteWeztermInput.errorText, null)
-            if (remoteWeztermInput.input.text.toString().isBlank()) {
-                remoteWeztermInput.input.setText("wezterm")
-            }
-            applyModeUi(true)
-            nameEditText.requestFocus()
-            if (showHint) {
-                savedFeedbackText.setTextColor(TerminalTheme.CYAN)
-                savedFeedbackText.setText(R.string.host_profile_new_mode)
-                savedFeedbackText.visibility = View.VISIBLE
-            } else {
-                savedFeedbackText.visibility = View.GONE
-            }
-            updateProfileActionStates()
-        }
-
-        fun showProfilePicker() {
-            if (muxProfiles.isEmpty()) return
-            val imm = getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
-            imm?.hideSoftInputFromWindow(nameEditText.windowToken, 0)
-            nameEditText.clearFocus()
-            val popup = androidx.appcompat.widget.ListPopupWindow(this)
-            val adapter = object : android.widget.BaseAdapter() {
-                override fun getCount(): Int = muxProfiles.size
-                override fun getItem(position: Int): MuxConnectionProfile = muxProfiles[position]
-                override fun getItemId(position: Int): Long = position.toLong()
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val profile = getItem(position)
-                    val isSelected = profile.id == editingProfileId
-                    val row = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(12), dp(9), dp(12), dp(9))
-                        setBackgroundColor(if (isSelected) TerminalTheme.ACTIVE_FILL else android.graphics.Color.TRANSPARENT)
-                    }
-                    val topLine = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                    }
-                    val title = TextView(this@MainActivity).apply {
-                        text = profile.name
-                        textSize = 13.5f
-                        typeface = android.graphics.Typeface.DEFAULT_BOLD
-                        setTextColor(TerminalTheme.INK_PRIMARY)
-                        isSingleLine = true
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                    }
-                    val badge = TextView(this@MainActivity).apply {
-                        text = if (profile.useMux) "MUX" else "SSH"
-                        textSize = 10f
-                        typeface = android.graphics.Typeface.create(
-                            android.graphics.Typeface.MONOSPACE,
-                            android.graphics.Typeface.BOLD,
-                        )
-                        setTextColor(if (profile.useMux) TerminalTheme.CYAN else TerminalTheme.INK_MUTED)
-                        setPadding(dp(6), dp(1), dp(6), dp(1))
-                        background = TerminalTheme.borderedBoxBackground(
-                            this@MainActivity,
-                            fillColor = if (profile.useMux) TerminalTheme.ACTIVE_FILL else TerminalTheme.CANVAS,
-                            strokeColor = if (profile.useMux) TerminalTheme.CYAN else TerminalTheme.BORDER,
-                            radiusDp = 4f,
-                        )
-                    }
-                    topLine.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginEnd = dp(8)
-                    })
-                    topLine.addView(badge)
-                    val subtitle = TextView(this@MainActivity).apply {
-                        text = "${profile.user}@${profile.host}:${profile.port}"
-                        textSize = 11.5f
-                        typeface = android.graphics.Typeface.MONOSPACE
-                        setTextColor(TerminalTheme.INK_MUTED)
-                        isSingleLine = true
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                        setPadding(0, dp(2), 0, 0)
-                    }
-                    row.addView(topLine)
-                    row.addView(subtitle)
-                    return row
-                }
-            }
-            popup.setAdapter(adapter)
-            popup.anchorView = nameBox
-            popup.width = nameBox.width.takeIf { it > 0 } ?: ViewGroup.LayoutParams.WRAP_CONTENT
-            popup.isModal = true
-            popup.setBackgroundDrawable(
-                TerminalTheme.borderedBoxBackground(
-                    this,
-                    fillColor = TerminalTheme.SURFACE,
-                    strokeColor = TerminalTheme.BORDER,
-                    radiusDp = 10f,
-                ),
-            )
-            popup.setOnItemClickListener { _, _, position, _ ->
-                popup.dismiss()
-                val chosen = muxProfiles.getOrNull(position) ?: return@setOnItemClickListener
-                populateFormFromProfile(chosen)
-            }
-            popup.show()
-        }
-
-        fun currentMuxProfile(): MuxConnectionProfile? {
-            val host = hostInput.input.text.toString().trim()
-            val user = userInput.input.text.toString().trim()
-            val typedName = nameEditText.text.toString().trim()
-            val port = portInput.input.text.toString().toIntOrNull()
-            val resolvedRemotePath = remoteWeztermInput.input.text.toString().trim().ifBlank { "wezterm" }
-            setFieldError(hostInput.errorText, getString(R.string.mux_profile_required).takeIf { host.isBlank() })
-            setFieldError(userInput.errorText, getString(R.string.mux_profile_required).takeIf { user.isBlank() })
-            setFieldError(portInput.errorText, getString(R.string.ssh_invalid_port).takeIf { port == null || port !in 1..65535 })
-            setFieldError(remoteWeztermInput.errorText, null)
-            if (host.isBlank() || user.isBlank() || port == null || port !in 1..65535) {
-                return null
-            }
-            return MuxConnectionProfile(
-                id = editingProfileId ?: java.util.UUID.randomUUID().toString(),
-                name = typedName.ifBlank { host },
-                host = host,
-                user = user,
-                port = port,
-                remoteWeztermPath = if (selectedUseMux) resolvedRemotePath else "",
-                identityKeyName = selectedKeyName.orEmpty(),
-                useMux = selectedUseMux,
-            )
-        }
-
-        fun upsertCurrentProfile(profile: MuxConnectionProfile): MuxConnectionProfile {
-            val existingIndex = editingProfileId?.let { id -> muxProfiles.indexOfFirst { it.id == id } } ?: -1
-            if (existingIndex >= 0) {
-                muxProfiles[existingIndex] = profile
-            } else {
-                muxProfiles.add(profile)
-            }
-            editingProfileId = profile.id
-            persistMuxProfiles(preferences, muxProfiles)
-            preferences.edit()
-                .putString(PREFERENCE_MUX_SELECTED_PROFILE, profile.id)
-                .apply()
-            updateProfileActionStates()
-            return profile
-        }
-
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.mux_connection_title)
-            .setView(ScrollView(this).apply { addView(content) })
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.connect_action, null)
-            .setNeutralButton(R.string.mux_profile_save, null)
-            .create()
-        dialog.setOnShowListener {
-            dropdownArrow.setOnClickListener { showProfilePicker() }
-            addProfileButton.setOnClickListener { enterNewProfileMode(showHint = true) }
-            deleteProfileButton.setOnClickListener deleteClick@{
-                val activeId = editingProfileId ?: return@deleteClick
-                val targetIndex = muxProfiles.indexOfFirst { it.id == activeId }
-                if (targetIndex < 0) return@deleteClick
-                val target = muxProfiles[targetIndex]
-                val confirmDialog = MaterialAlertDialogBuilder(this@MainActivity)
-                    .setTitle(R.string.host_profile_delete_title)
-                    .setMessage(getString(R.string.host_profile_delete_message, target.name))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(R.string.ssh_key_delete_action) { _, _ ->
-                        muxProfiles.removeAt(targetIndex)
-                        persistMuxProfiles(preferences, muxProfiles)
-                        val next = muxProfiles.getOrNull(targetIndex.coerceAtMost(muxProfiles.lastIndex))
-                        if (next != null) {
-                            populateFormFromProfile(next)
-                        } else {
-                            preferences.edit().remove(PREFERENCE_MUX_SELECTED_PROFILE).apply()
-                            enterNewProfileMode(showHint = false)
-                        }
-                        savedFeedbackText.setTextColor(TerminalTheme.EMERALD)
-                        savedFeedbackText.text = getString(R.string.host_profile_deleted, target.name)
-                        savedFeedbackText.visibility = View.VISIBLE
-                    }
-                    .create()
-                confirmDialog.setOnShowListener {
-                    confirmDialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(TerminalTheme.CRIMSON)
-                }
-                confirmDialog.show()
-            }
-            muxSegment.setOnClickListener { applyModeUi(true) }
-            sshSegment.setOnClickListener { applyModeUi(false) }
-            keyField.input.setOnItemClickListener { parent, _, position, _ ->
-                val chosen = parent.getItemAtPosition(position).toString()
-                selectedKeyName = if (chosen == noKeyLabel) null else chosen
-            }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener saveClick@{
-                val profile = currentMuxProfile() ?: return@saveClick
-                upsertCurrentProfile(profile)
-                if (nameEditText.text.toString().isBlank()) {
-                    nameEditText.setText(profile.name)
-                }
-                savedFeedbackText.setTextColor(TerminalTheme.EMERALD)
-                savedFeedbackText.text = getString(R.string.mux_profile_saved, profile.name)
-                savedFeedbackText.visibility = View.VISIBLE
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener attachClick@{
-                val profile = currentMuxProfile() ?: return@attachClick
-                upsertCurrentProfile(profile)
-                val useMux = profile.useMux
-                if (useMux) disableMuxAutoReconnect()
-                val identityPath = resolveSelectedIdentityPath(selectedKeyName, debugIdentity)
-                val error = if (useMux) {
-                    NativeBridge.nativeMuxStart(
-                        profile.host,
-                        profile.user,
-                        profile.port,
-                        filesDir.absolutePath,
-                        identityPath,
-                        profile.remoteWeztermPath,
-                        preferredMuxTabId(),
-                    )
-                } else {
-                    NativeBridge.nativeSshStart(
-                        profile.host,
-                        profile.user,
-                        profile.port,
-                        filesDir.absolutePath,
-                        identityPath,
-                    )
-                }
-                if (error != null) {
-                    statusText.text = getString(
-                        if (useMux) R.string.mux_start_failed else R.string.ssh_start_failed,
-                        error,
-                    )
-                    return@attachClick
-                }
-                preferences.edit()
-                    .putString(PREFERENCE_HOST, profile.host)
-                    .putString(PREFERENCE_USER, profile.user)
-                    .putInt(PREFERENCE_PORT, profile.port)
-                    .putString(PREFERENCE_IDENTITY_KEY, selectedKeyName.orEmpty())
-                    .apply {
-                        if (useMux) {
-                            putString(PREFERENCE_REMOTE_WEZTERM, profile.remoteWeztermPath)
-                            putBoolean(PREFERENCE_MUX_AUTO_REATTACH, false)
-                        }
-                    }
-                    .apply()
-                if (!useMux) {
-                    activeSshSessionLabel = profile.name
-                        .takeIf { it.isNotBlank() && it != profile.host }
-                        ?: "${profile.user}@${profile.host}"
-                }
-                statusText.text = getString(
-                    if (useMux) R.string.mux_connecting else R.string.ssh_connecting,
-                    profile.user,
-                    profile.host,
-                    profile.port,
-                )
-                updateConnectionControls()
-                dialog.dismiss()
-            }
-        }
-        dialog.show()
     }
 
-    private fun obsidianTextField(
-        label: String,
-        value: String,
-        placeholder: String = "",
-        inputType: Int,
-        mono: Boolean,
-        helpContentDescription: String? = null,
-        onHelpClick: (() -> Unit)? = null,
-    ): ObsidianTextField {
-        val labelView = TextView(this).apply {
-            text = label
-            textSize = 11f
-            setTextColor(TerminalTheme.INK_MUTED)
-            setPadding(dp(2), 0, 0, if (onHelpClick != null) 0 else dp(4))
-        }
-        val headerView: View = if (onHelpClick != null) {
-            LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(2), 0, 0, dp(2))
-                addView(labelView)
-                val badge = TextView(this@MainActivity).apply {
-                    text = "?"
-                    textSize = 10f
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    setTextColor(TerminalTheme.CYAN)
-                    gravity = Gravity.CENTER
-                    background = TerminalTheme.borderedBoxBackground(
-                        this@MainActivity,
-                        fillColor = TerminalTheme.ACTIVE_FILL,
-                        strokeColor = TerminalTheme.CYAN,
-                        radiusDp = 8f,
-                    )
-                }
-                val hitTarget = android.widget.FrameLayout(this@MainActivity).apply {
-                    contentDescription = helpContentDescription
-                    setOnClickListener { onHelpClick() }
-                    addView(
-                        badge,
-                        android.widget.FrameLayout.LayoutParams(
-                            dp(16),
-                            dp(16),
-                            Gravity.CENTER,
-                        ),
-                    )
-                }
-                addView(
-                    hitTarget,
-                    LinearLayout.LayoutParams(dp(32), dp(24)),
-                )
-            }
+    private fun startConnectionFromProfile(profile: ConnectionProfile): Boolean {
+        val useMux = profile.useMux
+        if (useMux) disableMuxAutoReconnect()
+        val identityPath = resolveSelectedIdentityPath(
+            profile.identityKeyName.ifBlank { null },
+            debugIdentityFile(),
+        )
+        val error = if (useMux) {
+            NativeBridge.nativeMuxStart(
+                profile.host,
+                profile.user,
+                profile.port,
+                filesDir.absolutePath,
+                identityPath,
+                profile.remoteWeztermPath,
+                preferredMuxTabId(),
+            )
         } else {
-            labelView
-        }
-        val input = EditText(this).apply {
-            setText(value)
-            if (placeholder.isNotBlank()) hint = placeholder
-            setHintTextColor(0x807D8590.toInt())
-            setTextColor(TerminalTheme.INK_PRIMARY)
-            textSize = 13.5f
-            if (mono) typeface = android.graphics.Typeface.MONOSPACE
-            this.inputType = inputType
-            isSingleLine = true
-            background = TerminalTheme.borderedBoxBackground(
-                this@MainActivity,
-                fillColor = TerminalTheme.CANVAS,
-                strokeColor = TerminalTheme.BORDER,
-                radiusDp = 8f,
-            )
-            setPadding(dp(10), dp(9), dp(10), dp(9))
-            setOnFocusChangeListener { v, hasFocus ->
-                v.background = TerminalTheme.borderedBoxBackground(
-                    this@MainActivity,
-                    fillColor = TerminalTheme.CANVAS,
-                    strokeColor = if (hasFocus) TerminalTheme.CYAN else TerminalTheme.BORDER,
-                    radiusDp = 8f,
-                )
-            }
-        }
-        val errorView = TextView(this).apply {
-            textSize = 11f
-            setTextColor(TerminalTheme.CRIMSON)
-            setPadding(dp(2), dp(2), 0, 0)
-            visibility = View.GONE
-        }
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(headerView)
-            addView(
-                input,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-            addView(errorView)
-        }
-        return ObsidianTextField(container, input, errorView)
-    }
-
-    private fun obsidianDropdownField(
-        label: String,
-        items: List<String>,
-        value: String,
-        editable: Boolean,
-        inputType: Int,
-        mono: Boolean,
-    ): ObsidianDropdownField {
-        val labelView = TextView(this).apply {
-            text = label
-            textSize = 11f
-            setTextColor(TerminalTheme.INK_MUTED)
-            setPadding(dp(2), 0, 0, dp(4))
-        }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = TerminalTheme.borderedBoxBackground(
-                this@MainActivity,
-                fillColor = TerminalTheme.CANVAS,
-                strokeColor = TerminalTheme.BORDER,
-                radiusDp = 8f,
+            NativeBridge.nativeSshStart(
+                profile.host,
+                profile.user,
+                profile.port,
+                filesDir.absolutePath,
+                identityPath,
             )
         }
-        val input = android.widget.AutoCompleteTextView(this).apply {
-            setAdapter(
-                android.widget.ArrayAdapter(
-                    this@MainActivity,
-                    android.R.layout.simple_dropdown_item_1line,
-                    items,
-                ),
+        if (error != null) {
+            statusText.text = getString(
+                if (useMux) R.string.mux_start_failed else R.string.ssh_start_failed,
+                error,
             )
-            threshold = 0
-            setText(value, false)
-            setTextColor(TerminalTheme.INK_PRIMARY)
-            textSize = 13.5f
-            if (mono) typeface = android.graphics.Typeface.MONOSPACE
-            isSingleLine = true
-            background = null
-            setPadding(dp(10), dp(9), dp(4), dp(9))
-            if (editable) {
-                this.inputType = inputType
-            } else {
-                this.inputType = InputType.TYPE_NULL
-                isFocusable = false
-                isCursorVisible = false
-            }
-            setOnFocusChangeListener { _, hasFocus ->
-                row.background = TerminalTheme.borderedBoxBackground(
-                    this@MainActivity,
-                    fillColor = TerminalTheme.CANVAS,
-                    strokeColor = if (hasFocus) TerminalTheme.CYAN else TerminalTheme.BORDER,
-                    radiusDp = 8f,
-                )
-            }
-            setOnClickListener { showDropDown() }
+            return false
         }
-        val arrow = TextView(this).apply {
-            text = "▾"
-            textSize = 13f
-            setTextColor(TerminalTheme.INK_MUTED)
-            gravity = Gravity.CENTER
-            setPadding(dp(8), dp(8), dp(10), dp(8))
-            setOnClickListener {
-                input.requestFocus()
-                input.showDropDown()
-            }
+        val preferences = ProfileStore.preferences(this)
+        ProfileStore.saveLastConnectedEndpoint(preferences, profile, clearAutoReattach = true)
+        if (!useMux) {
+            activeSshSessionLabel = ProfileStore.sshSessionLabel(profile)
         }
-        row.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(arrow)
-        val errorView = TextView(this).apply {
-            textSize = 11f
-            setTextColor(TerminalTheme.CRIMSON)
-            setPadding(dp(2), dp(2), 0, 0)
-            visibility = View.GONE
-        }
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(labelView)
-            addView(
-                row,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-            addView(errorView)
-        }
-        return ObsidianDropdownField(container, input, errorView)
-    }
-
-    private fun loadMuxProfiles(
-        preferences: SharedPreferences,
-    ): MutableList<MuxConnectionProfile> {
-        val encoded = preferences.getString(PREFERENCE_MUX_PROFILES, null)
-        if (encoded != null) {
-            try {
-                val profiles = mutableListOf<MuxConnectionProfile>()
-                val array = JSONArray(encoded)
-                var migratedIds = false
-                for (index in 0 until array.length()) {
-                    val item = array.optJSONObject(index) ?: continue
-                    val rawId = item.optString("id").trim()
-                    if (rawId.isBlank()) migratedIds = true
-                    val profile = MuxConnectionProfile(
-                        id = rawId.ifBlank { java.util.UUID.randomUUID().toString() },
-                        name = item.optString("name").trim(),
-                        host = item.optString("host").trim(),
-                        user = item.optString("user").trim(),
-                        port = item.optInt("port", -1),
-                        remoteWeztermPath = item.optString("remote_wezterm_path").trim(),
-                        identityKeyName = item.optString("identityKeyName").trim(),
-                        useMux = item.optBoolean("use_mux", true),
-                    )
-                    if (profile.name.isNotBlank() && profile.host.isNotBlank() &&
-                        profile.user.isNotBlank() && profile.port in 1..65535 &&
-                        (!profile.useMux || profile.remoteWeztermPath.isNotBlank())
-                    ) {
-                        val duplicate = profiles.indexOfFirst { it.id == profile.id }
-                        if (duplicate >= 0) profiles[duplicate] = profile else profiles.add(profile)
-                    }
-                }
-                if (migratedIds) {
-                    persistMuxProfiles(preferences, profiles)
-                }
-                return profiles
-            } catch (failure: Throwable) {
-                logProfileFailure("load", failure)
-            }
-        }
-        val currentHost = preferences.getString(PREFERENCE_HOST, "").orEmpty().trim()
-        val currentUser = preferences.getString(PREFERENCE_USER, "").orEmpty().trim()
-        val currentPort = preferences.getInt(PREFERENCE_PORT, DEFAULT_MUX_PORT)
-            .takeIf { it in 1..65535 }
-            ?: DEFAULT_MUX_PORT
-        val currentRemotePath =
-            preferences.getString(PREFERENCE_REMOTE_WEZTERM, DEFAULT_WINDOWS_WEZTERM_PATH)
-                .orEmpty()
-                .ifBlank { DEFAULT_WINDOWS_WEZTERM_PATH }
-        val profiles = mutableListOf<MuxConnectionProfile>()
-        if (currentHost.isNotBlank() && currentUser.isNotBlank()) {
-            val migrated = MuxConnectionProfile(
-                name = currentHost,
-                host = currentHost,
-                user = currentUser,
-                port = currentPort,
-                remoteWeztermPath = currentRemotePath,
-            )
-            profiles.add(migrated)
-            persistMuxProfiles(preferences, profiles)
-            preferences.edit()
-                .putString(PREFERENCE_MUX_SELECTED_PROFILE, migrated.id)
-                .apply()
-        }
-        return profiles
-    }
-
-    private fun persistMuxProfiles(
-        preferences: SharedPreferences,
-        profiles: List<MuxConnectionProfile>,
-    ) {
-        val encoded = JSONArray()
-        profiles.forEach { profile ->
-            encoded.put(
-                JSONObject()
-                    .put("id", profile.id)
-                    .put("name", profile.name)
-                    .put("host", profile.host)
-                    .put("user", profile.user)
-                    .put("port", profile.port)
-                    .put("remote_wezterm_path", profile.remoteWeztermPath)
-                    .put("identityKeyName", profile.identityKeyName)
-                    .put("use_mux", profile.useMux),
-            )
-        }
-        preferences.edit()
-            .putString(PREFERENCE_MUX_PROFILES, encoded.toString())
-            .apply()
-    }
-
-    private fun logProfileFailure(operation: String, failure: Throwable) {
-        android.util.Log.w("WezMobile", "MUX profile $operation failed", failure)
+        statusText.text = getString(
+            if (useMux) R.string.mux_connecting else R.string.ssh_connecting,
+            profile.user,
+            profile.host,
+            profile.port,
+        )
+        updateConnectionControls()
+        return true
     }
 
     private fun showDisconnectConfirmation() {
@@ -1577,8 +723,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun disconnectSession() {
-        activeChallengeDialog?.dismiss()
-        activeChallengeDialog = null
+        authChallenges.dismissActive()
         pollPausedForChallenge = false
         activeSshSessionLabel = null
         val error = NativeBridge.nativeSshDisconnect()
@@ -1723,10 +868,7 @@ class MainActivity : AppCompatActivity() {
                     .edit()
                     .putBoolean(PREFERENCE_MUX_AUTO_REATTACH, true)
                     .apply()
-                muxReconnectAttempt = 0
-                muxReconnectScheduled = false
-                muxAutoReconnectStarting = false
-                mainHandler.removeCallbacks(retryMuxConnection)
+                muxReconnect.reset()
                 statusText.text = getString(
                     R.string.mux_attached,
                     muxTabCount,
@@ -1753,25 +895,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private data class AuthPrompt(val label: String, val echo: Boolean)
-
     private fun showHostVerificationDialog(
         message: String,
         pausePolling: Boolean,
         onDecision: (Boolean) -> Unit,
     ) {
-        if (isFinishing || isDestroyed || activeChallengeDialog != null) return
-        if (pausePolling) pollPausedForChallenge = true
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.ssh_host_verification_title)
-            .setMessage(message)
-            .setCancelable(false)
-            .setNegativeButton(R.string.ssh_reject_host) { _, _ -> onDecision(false) }
-            .setPositiveButton(R.string.ssh_trust_host) { _, _ -> onDecision(true) }
-            .create()
-        dialog.setOnDismissListener { activeChallengeDialog = null }
-        activeChallengeDialog = dialog
-        dialog.show()
+        authChallenges.showHostVerification(
+            message = message,
+            onBeforeShow = { if (pausePolling) pollPausedForChallenge = true },
+            onDecision = onDecision,
+        )
     }
 
     private fun showAuthenticationDialog(
@@ -1782,76 +915,15 @@ class MainActivity : AppCompatActivity() {
         onCancel: () -> Unit,
         onSubmit: (JSONArray) -> String?,
     ) {
-        if (isFinishing || isDestroyed || activeChallengeDialog != null) return
-        if (pausePolling) pollPausedForChallenge = true
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(4))
-        }
-        val subtitle = buildString {
-            if (instructions.isNotBlank()) append(instructions)
-        }
-        if (subtitle.isNotBlank()) {
-            content.addView(
-                TextView(this).apply {
-                    text = subtitle
-                    textSize = 12.5f
-                    setTextColor(TerminalTheme.INK_MUTED)
-                    setPadding(0, 0, 0, dp(10))
-                },
-            )
-        }
-        val inputs = mutableListOf<ObsidianTextField>()
-        prompts.forEach { prompt ->
-            val field = obsidianTextField(
-                label = prompt.label,
-                value = "",
-                inputType = if (prompt.echo) {
-                    InputType.TYPE_CLASS_TEXT
-                } else {
-                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                },
-                mono = true,
-            )
-            inputs += field
-            content.addView(
-                field.container,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(8) },
-            )
-        }
-        val title = if (username.isBlank()) {
-            getString(R.string.ssh_authentication_title)
-        } else {
-            getString(R.string.ssh_authentication_title_user, username)
-        }
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setView(ScrollView(this).apply { addView(content) })
-            .setCancelable(false)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> onCancel() }
-            .setPositiveButton(R.string.ssh_submit, null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val answers = JSONArray()
-                inputs.forEach { field -> answers.put(field.input.text.toString()) }
-                val error = onSubmit(answers)
-                inputs.forEach { field -> field.input.text?.clear() }
-                if (error != null) {
-                    statusText.text = error
-                    return@setOnClickListener
-                }
-                if (pausePolling) pollPausedForChallenge = false
-                dialog.dismiss()
-            }
-        }
-        dialog.setOnDismissListener { activeChallengeDialog = null }
-        activeChallengeDialog = dialog
-        dialog.show()
-        inputs.firstOrNull()?.input?.requestFocus()
+        authChallenges.showAuthentication(
+            username = username,
+            instructions = instructions,
+            prompts = prompts,
+            onBeforeShow = { if (pausePolling) pollPausedForChallenge = true },
+            onCancel = onCancel,
+            onSubmit = onSubmit,
+            onAccepted = { if (pausePolling) pollPausedForChallenge = false },
+        )
     }
 
     private fun restoreMuxTabs(encoded: String) {
@@ -2017,6 +1089,30 @@ class MainActivity : AppCompatActivity() {
         ).start()
     }
 
+    private fun handleNetworkChanged() {
+        if (!muxAutoReconnectEnabled()) {
+            pendingNetworkReconnect = false
+            return
+        }
+        if (!activityStarted) {
+            pendingNetworkReconnect = true
+            return
+        }
+        if (muxCommandInFlight || muxReconnect.isStarting) return
+        pendingNetworkReconnect = false
+        if (NativeBridge.nativeMuxHasSession()) {
+            muxReconnect.reset()
+            statusText.text = getString(R.string.mux_reconnect_network_changed)
+            detachMuxSession(clearAutoReconnect = false) {
+                maybeAutoReconnectMux()
+            }
+        } else if (!NativeBridge.nativeSshHasSession()) {
+            muxReconnect.reset()
+            statusText.text = getString(R.string.mux_reconnect_network_changed)
+            maybeAutoReconnectMux()
+        }
+    }
+
     private fun handleMuxFailure(message: String) {
         if (!muxAutoReconnectEnabled()) {
             showFatalMuxError(message)
@@ -2030,7 +1126,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun maybeAutoReconnectMux() {
-        if (!activityStarted || !rendererReady || muxCommandInFlight || muxAutoReconnectStarting) {
+        if (!activityStarted || !rendererReady || muxCommandInFlight || muxReconnect.isStarting) {
             return
         }
         if (!muxAutoReconnectEnabled()) return
@@ -2050,8 +1146,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        muxAutoReconnectStarting = true
-        muxReconnectScheduled = false
+        muxReconnect.markStarting()
         statusText.text = getString(R.string.mux_reconnecting, user, host, port)
         updateConnectionControls()
         pendingMuxRestoreRemoteTabId = preferredMuxTabId().takeIf { it >= 0L }
@@ -2073,7 +1168,7 @@ class MainActivity : AppCompatActivity() {
         } catch (failure: Throwable) {
             failure.message ?: failure.javaClass.simpleName
         }
-        muxAutoReconnectStarting = false
+        muxReconnect.markStartFinished()
         if (error == null) {
             statusText.text = getString(R.string.mux_connecting, user, host, port)
         } else {
@@ -2083,19 +1178,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun scheduleMuxReconnect(reason: String) {
-        if (!activityStarted || !muxAutoReconnectEnabled() || muxReconnectScheduled) return
+        if (!activityStarted || !muxAutoReconnectEnabled() || muxReconnect.isScheduled) return
         if (NativeBridge.nativeSshHasSession() || NativeBridge.nativeMuxHasSession()) return
-        val delaysMs = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 30_000L)
-        val delayMs = delaysMs[muxReconnectAttempt.coerceAtMost(delaysMs.lastIndex)]
-        muxReconnectAttempt += 1
-        muxReconnectScheduled = true
+        val delayMs = muxReconnect.schedule { maybeAutoReconnectMux() } ?: return
         statusText.text = getString(
             R.string.mux_reconnect_scheduled,
             reason.take(120),
             (delayMs / 1_000L).coerceAtLeast(1L),
         )
-        mainHandler.removeCallbacks(retryMuxConnection)
-        mainHandler.postDelayed(retryMuxConnection, delayMs)
         updateConnectionControls()
     }
 
@@ -2164,9 +1254,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun disableMuxAutoReconnect() {
-        mainHandler.removeCallbacks(retryMuxConnection)
-        muxReconnectScheduled = false
-        muxReconnectAttempt = 0
+        muxReconnect.reset()
         getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
             .edit()
             .putBoolean(PREFERENCE_MUX_AUTO_REATTACH, false)
@@ -2175,16 +1263,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showFatalMuxError(message: String) {
         statusText.text = getString(R.string.mux_failed, message)
-        if (activeChallengeDialog != null) return
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.mux_error_title)
-            .setMessage(message)
-            .setPositiveButton(android.R.string.ok) { _, _ -> detachMuxSession() }
-            .setCancelable(false)
-            .create()
-        dialog.setOnDismissListener { activeChallengeDialog = null }
-        activeChallengeDialog = dialog
-        dialog.show()
+        authChallenges.showFatalError(R.string.mux_error_title, message) { detachMuxSession() }
     }
 
     private fun resetMuxUi() {
@@ -2196,157 +1275,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startTerminalSelection() {
-        selectionActionMode?.finish()
-        selectionActionMode = terminalSurface.startActionMode(
-            terminalSelectionCallback,
-            ActionMode.TYPE_FLOATING,
-        )
-        if (selectionActionMode == null) {
-            terminalSurface.clearSelectionMode()
-        } else {
-            statusText.text = getString(R.string.selection_mode_active)
-        }
+        selectionController.startSelection()
     }
 
     private fun finishTerminalSelection() {
-        val activeMode = selectionActionMode
-        if (activeMode == null) {
-            terminalSurface.clearSelectionMode()
-        } else {
-            activeMode.finish()
-        }
-    }
-
-    private fun clipboardText(): String? {
-        return try {
-            val clipboard = getSystemService(ClipboardManager::class.java)
-            val clip = clipboard.primaryClip
-            if (clip == null || clip.itemCount == 0) {
-                null
-            } else {
-                clip.getItemAt(0).coerceToText(this)?.toString()?.takeIf(String::isNotEmpty)
-            }
-        } catch (_: SecurityException) {
-            null
-        }
-    }
-
-    private fun copyTerminalSelection() {
-        val selected = NativeBridge.nativeSelectionText()
-        if (selected.isNullOrEmpty()) {
-            statusText.text = getString(R.string.selection_empty)
-            return
-        }
-        val clipboard = getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(
-            ClipData.newPlainText(getString(R.string.selection_clipboard_label), selected),
-        )
-        statusText.text = getString(R.string.selection_copied, selected.codePointCount(0, selected.length))
-        selectionActionMode?.finish()
+        selectionController.finishSelection()
     }
 
     private fun pasteClipboardIntoTerminal() {
-        val text = clipboardText()
-        if (text == null) {
-            statusText.text = getString(R.string.selection_clipboard_empty)
-            return
-        }
-        val error = NativeBridge.nativeSshWriteText(text)
-        statusText.text = if (error == null) {
-            getString(R.string.selection_pasted, text.codePointCount(0, text.length))
-        } else {
-            getString(R.string.selection_paste_failed, error)
-        }
-        selectionActionMode?.finish()
-        terminalSurface.noteInputReturnedToLiveBottom()
-    }
-
-    /**
-     * Saves everything from the top of the viewport the user is looking at
-     * through the live cursor row. The anchor is captured on the UI thread
-     * by the native call; the RPC wait and file write run on a worker
-     * thread. The selection and floating menu stay open.
-     */
-    private fun saveTerminalViewport() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            pendingViewportSaveAfterPermission = true
-            requestPermissions(
-                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                REQUEST_VIEWPORT_SAVE_PERMISSION,
-            )
-            statusText.text = getString(R.string.selection_save_permission)
-            return
-        }
-        val envelope = NativeBridge.nativeBeginViewportExport()
-        if (envelope == null) {
-            statusText.text = getString(R.string.selection_save_failed, getString(R.string.selection_save_unavailable))
-            return
-        }
-        // The envelope carries everything needed (anchor already captured
-        // on the UI thread); MediaStore/file I/O must stay off the UI
-        // thread for large exports, so both paths write from the worker.
-        statusText.text = getString(R.string.selection_save_pending)
-        thread(name = "viewport-export") {
-            val waited = if (JSONObject(envelope).optBoolean("pending")) {
-                NativeBridge.nativeViewportExportWait()
-                    ?: "{\"ok\":false,\"error\":\"no pending viewport export\"}"
-            } else {
-                envelope
-            }
-            deliverViewportExport(waited)
-        }
-    }
-
-    private fun deliverViewportExport(envelope: String) {
-        val parsed = JSONObject(envelope)
-        if (!parsed.optBoolean("ok")) {
-            postExportStatus(getString(R.string.selection_save_failed, parsed.optString("error")))
-            return
-        }
-        val name = try {
-            writeExportToDownloads(parsed.optString("text"))
-        } catch (failure: Throwable) {
-            postExportStatus(
-                getString(
-                    R.string.selection_save_failed,
-                    failure.message ?: failure.javaClass.simpleName,
-                ),
-            )
-            return
-        }
-        postExportStatus(getString(R.string.selection_saved, name))
-    }
-
-    private fun postExportStatus(message: String) {
-        mainHandler.post { statusText.text = message }
-    }
-
-    private fun writeExportToDownloads(text: String): String {
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        val name = "wezmobile-$stamp.txt"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, name)
-                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-            }
-            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("MediaStore rejected $name")
-            contentResolver.openOutputStream(uri)?.use { stream ->
-                stream.write(text.toByteArray(Charsets.UTF_8))
-            } ?: throw IllegalStateException("cannot open output stream for $name")
-        } else {
-            val downloads = Environment.getExternalStoragePublicDirectory(
-                Environment.DIRECTORY_DOWNLOADS,
-            )
-            if (!downloads.isDirectory && !downloads.mkdirs()) {
-                throw IllegalStateException("cannot create ${downloads.path}")
-            }
-            File(downloads, name).writeText(text, Charsets.UTF_8)
-        }
-        return name
+        selectionController.pasteClipboardIntoTerminal()
     }
 
     override fun onRequestPermissionsResult(
@@ -2355,13 +1292,7 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != REQUEST_VIEWPORT_SAVE_PERMISSION) return
-        pendingViewportSaveAfterPermission = false
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            saveTerminalViewport()
-        } else {
-            statusText.text = getString(R.string.selection_save_failed, getString(R.string.selection_save_permission))
-        }
+        selectionController.onRequestPermissionsResult(requestCode, grantResults)
     }
 
     private fun updateViewportStatus(offset: Int) {
@@ -2391,18 +1322,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showFatalSshError(message: String) {
-        if (activeChallengeDialog != null) return
+        if (authChallenges.isShowing) return
         pollPausedForChallenge = true
         statusText.text = getString(R.string.ssh_failed, message)
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.ssh_error_title)
-            .setMessage(message)
-            .setPositiveButton(android.R.string.ok) { _, _ -> disconnectSession() }
-            .setCancelable(false)
-            .create()
-        dialog.setOnDismissListener { activeChallengeDialog = null }
-        activeChallengeDialog = dialog
-        dialog.show()
+        authChallenges.showFatalError(R.string.ssh_error_title, message) { disconnectSession() }
     }
 
     private fun updateConnectionControls() {
@@ -2442,14 +1365,14 @@ class MainActivity : AppCompatActivity() {
         connectButton.text = when {
             muxActive -> getString(R.string.mux_detach)
             sshActive -> getString(R.string.ssh_disconnect)
-            muxReconnectScheduled || muxAutoReconnectStarting ->
+            muxReconnect.isActive ->
                 getString(R.string.mux_stop_reconnect)
             else -> "+"
         }
         connectButton.contentDescription = when {
             muxActive -> getString(R.string.mux_detach_description)
             sshActive -> getString(R.string.ssh_disconnect)
-            muxReconnectScheduled || muxAutoReconnectStarting ->
+            muxReconnect.isActive ->
                 getString(R.string.mux_stop_reconnect)
             else -> getString(R.string.mux_connection_title)
         }
@@ -2463,7 +1386,7 @@ class MainActivity : AppCompatActivity() {
                 pressedColor = TerminalTheme.CRIMSON_TINT,
                 textColor = TerminalTheme.CRIMSON,
             )
-        } else if (muxReconnectScheduled || muxAutoReconnectStarting) {
+        } else if (muxReconnect.isActive) {
             TerminalTheme.styleTacticalButton(
                 connectButton,
                 fillColor = TerminalTheme.SURFACE,
@@ -2482,14 +1405,13 @@ class MainActivity : AppCompatActivity() {
         }
         val dotColor = when {
             muxReady || NativeBridge.nativeSshPtyReady() -> TerminalTheme.EMERALD
-            muxActive || sshActive || muxReconnectScheduled || muxAutoReconnectStarting ->
+            muxActive || sshActive || muxReconnect.isActive ->
                 TerminalTheme.AMBER
             else -> TerminalTheme.INK_MUTED
         }
         statusDot?.background = TerminalTheme.dotDrawable(dotColor)
 
-        val isConnectIconOnly = !muxActive && !sshActive &&
-            !muxReconnectScheduled && !muxAutoReconnectStarting
+        val isConnectIconOnly = !muxActive && !sshActive && !muxReconnect.isActive
         connectButton.textSize = if (isConnectIconOnly) 18f else 12f
         connectButton.setPadding(
             if (isConnectIconOnly) 0 else dp(10),
@@ -2609,34 +1531,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val PREFERENCE_IDENTITY_KEY = "identity_key_name"
+        private const val PREFERENCE_IDENTITY_KEY = ProfileStore.PREFERENCE_IDENTITY_KEY
         private const val PREFERENCE_GESTURE_HINT_SHOWN = "gesture_hint_shown"
         private const val SSH_POLL_INTERVAL_MS = 100L
-        private const val PREFERENCES_NAME = "ssh_endpoint"
-        private const val PREFERENCE_HOST = "host"
-        private const val PREFERENCE_USER = "user"
-        private const val PREFERENCE_PORT = "port"
-        private const val PREFERENCE_REMOTE_WEZTERM = "remote_wezterm_path"
-        private const val PREFERENCE_MUX_PROFILES = "mux_profiles"
-        private const val PREFERENCE_MUX_SELECTED_PROFILE = "mux_selected_profile"
-        private const val DEFAULT_UBUNTU_PROFILE_NAME = "Default"
-        private const val DEFAULT_WINDOWS_PROFILE_NAME = "Windows"
-        private const val DEFAULT_MUX_HOST = ""
-        private const val DEFAULT_MUX_USER = ""
-        private const val DEFAULT_MUX_PORT = 22
-        private const val DEFAULT_UBUNTU_WEZTERM_PATH = "wezterm"
-        private const val DEFAULT_WINDOWS_WEZTERM_PATH = "wezterm"
-        private const val PREFERENCE_MUX_AUTO_REATTACH = "mux_auto_reattach"
+        private const val REMOTE_RESIZE_DEBOUNCE_MS = 200L
+        private const val IME_RESTORE_GRACE_MS = 350L
+        private const val PREFERENCES_NAME = ProfileStore.PREFERENCES_NAME
+        private const val PREFERENCE_HOST = ProfileStore.PREFERENCE_HOST
+        private const val PREFERENCE_USER = ProfileStore.PREFERENCE_USER
+        private const val PREFERENCE_PORT = ProfileStore.PREFERENCE_PORT
+        private const val PREFERENCE_REMOTE_WEZTERM = ProfileStore.PREFERENCE_REMOTE_WEZTERM
+        private const val PREFERENCE_MUX_AUTO_REATTACH = ProfileStore.PREFERENCE_MUX_AUTO_REATTACH
         private const val PREFERENCE_MUX_REMOTE_TAB_ID = "mux_remote_tab_id"
         private const val SSH_COMPOSER_CONTEXT = "ssh"
         private const val PREFERENCE_COMPOSER_DRAFTS = "composer_drafts"
         private const val MUX_COMPOSER_CONTEXT_PREFIX = "mux:"
-        private const val ACTION_COPY = 1_001
-        private const val ACTION_PASTE = 1_002
-        private const val ACTION_SELECT_ALL = 1_003
-        private const val ACTION_CANCEL = 1_004
-        private const val ACTION_SAVE = 1_005
-        private const val REQUEST_VIEWPORT_SAVE_PERMISSION = 1_101
         private const val DEBUG_IDENTITY_RELATIVE_PATH =
             "ssh/identities/wezmobile_debug_ed25519"
     }

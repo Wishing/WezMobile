@@ -25,6 +25,10 @@ internal object NativeBridge {
     @JvmStatic
     external fun nativeSurfaceDestroyed()
 
+    /** Syncs the current surface cell grid to the active remote SSH/SSHMUX PTY. */
+    @JvmStatic
+    external fun nativeSyncRemotePtySize(): String?
+
     /** Positive rows move into older history; returns the clamped offset. */
     @JvmStatic
     external fun nativeScrollByRows(deltaRows: Int): Int

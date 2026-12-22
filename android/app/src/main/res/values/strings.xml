@@ -103,6 +103,7 @@
     <string name="mux_reconnect_cleaning_up">Cleaning up stale session; remote tabs remain active…</string>
     <string name="mux_reconnect_missing_endpoint">Auto-reconnect unavailable: saved connection info is incomplete</string>
     <string name="mux_reconnect_cancelled">Auto-reconnect stopped</string>
+    <string name="mux_reconnect_network_changed">Network changed, reconnecting…</string>
     <string name="mux_stop_reconnect">Stop retry</string>
     <string name="mux_connection_lost">Remote connection lost</string>
 

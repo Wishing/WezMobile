@@ -118,6 +118,7 @@ impl AndroidSshConfig {
         map.insert("wezterm_ssh_dir".into(), ssh_dir);
         map.insert("wezterm_ssh_process_config".into(), "false".into());
         map.insert("proxycommand".into(), "none".into());
+        map.insert("serveraliveinterval".into(), "15".into());
         map.insert("forwardagent".into(), "no".into());
         map.insert("identitiesonly".into(), "yes".into());
         map.insert("identityagent".into(), disabled_agent);
@@ -649,7 +650,8 @@ mod tests {
         let config = AndroidSshConfig::new(endpoint(), "/data/user/0/app/files").unwrap();
         let map = config.to_config_map().unwrap();
 
-        assert_eq!(map.len(), 13);
+        assert_eq!(map.len(), 14);
+        assert_eq!(map["serveraliveinterval"], "15");
         assert_eq!(map["hostname"], "test.example");
         assert_eq!(map["user"], "robot");
         assert_eq!(map["port"], "2222");
