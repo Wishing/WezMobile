@@ -194,7 +194,58 @@ class SettingsActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(TerminalTheme.CANVAS)
         }
+        root.addView(
+            buildHeaderBar(),
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        root.addView(TerminalTheme.hairlineDivider(this))
 
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(32))
+        }
+        addLanguageSection(content)
+        addTerminalZoomSection(content)
+        addSshKeysSection(content)
+        addUpdatesSection(content)
+        addDeveloperSection(content)
+
+        scroll.addView(
+            content,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            ),
+        )
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val safe = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout(),
+            )
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            insets
+        }
+        setContentView(root)
+        ViewCompat.requestApplyInsets(root)
+        updateLanguageButton()
+    }
+
+    private fun buildHeaderBar(): LinearLayout {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -226,23 +277,10 @@ class SettingsActivity : AppCompatActivity() {
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
-        root.addView(
-            header,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        root.addView(TerminalTheme.hairlineDivider(this))
+        return header
+    }
 
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-        }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(32))
-        }
-
+    private fun addLanguageSection(content: LinearLayout) {
         content.addView(
             sectionTitle(R.string.settings_language_title).apply {
                 setPadding(0, 0, 0, dp(10))
@@ -289,6 +327,9 @@ class SettingsActivity : AppCompatActivity() {
             ),
         )
 
+    }
+
+    private fun addTerminalZoomSection(content: LinearLayout) {
         content.addView(
             sectionTitle(R.string.settings_terminal_zoom_title).apply {
                 setPadding(0, dp(22), 0, dp(10))
@@ -405,6 +446,9 @@ class SettingsActivity : AppCompatActivity() {
             ),
         )
 
+    }
+
+    private fun addSshKeysSection(content: LinearLayout) {
         content.addView(
             sectionTitle(R.string.settings_ssh_keys_title).apply {
                 setPadding(0, dp(22), 0, dp(10))
@@ -527,6 +571,9 @@ class SettingsActivity : AppCompatActivity() {
         )
         refreshSshStatus()
 
+    }
+
+    private fun addUpdatesSection(content: LinearLayout) {
         content.addView(
             sectionTitle(R.string.settings_updates_title).apply {
                 setPadding(0, dp(22), 0, dp(10))
@@ -612,6 +659,9 @@ class SettingsActivity : AppCompatActivity() {
         )
         refreshUpdateStatus()
 
+    }
+
+    private fun addDeveloperSection(content: LinearLayout) {
         content.addView(
             sectionTitle(R.string.settings_developer_title).apply {
                 setPadding(0, dp(28), 0, dp(10))
@@ -679,35 +729,8 @@ class SettingsActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ),
         )
-
-        scroll.addView(
-            content,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f,
-            ),
-        )
-
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val safe = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or
-                    WindowInsetsCompat.Type.displayCutout(),
-            )
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
-            insets
-        }
-        setContentView(root)
-        ViewCompat.requestApplyInsets(root)
-        updateLanguageButton()
     }
+
 
     override fun onResume() {
         super.onResume()

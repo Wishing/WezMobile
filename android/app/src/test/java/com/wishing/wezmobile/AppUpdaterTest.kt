@@ -84,4 +84,104 @@ class AppUpdaterTest {
         """.trimIndent()
         assertEquals(expected, formatted)
     }
+
+    @Test
+    fun buildUpdatePlanFiltersSortsAndCapsCrossVersionReleases() {
+        fun fakeRelease(version: String) = AppUpdater.ReleaseInfo(
+            tagName = "v$version",
+            version = version,
+            notes = "notes $version",
+            htmlUrl = "https://example.com/$version",
+            apkName = "WezMobile-v$version-android-arm64.apk",
+            apkUrl = "https://example.com/$version.apk",
+            sha256Url = null,
+        )
+
+        val releases = listOf(
+            fakeRelease("0.4.2"),
+            fakeRelease("0.4.4"),
+            fakeRelease("0.4.1"),
+            fakeRelease("0.4.3"),
+            fakeRelease("0.4.0"),
+        )
+        val plan = AppUpdater.buildUpdatePlan(releases, currentVersion = "0.4.1")
+        assertNotNull(plan)
+        assertEquals("0.4.4", plan!!.latestRelease.version)
+        assertEquals(listOf("0.4.4", "0.4.3", "0.4.2"), plan.includedReleases.map { it.version })
+        assertFalse(plan.hasMoreOlderReleases)
+
+        val capped = AppUpdater.buildUpdatePlan(releases, currentVersion = "0.4.1", maxChangelogReleases = 2)
+        assertNotNull(capped)
+        assertEquals("0.4.4", capped!!.latestRelease.version)
+        assertEquals(listOf("0.4.4", "0.4.3"), capped.includedReleases.map { it.version })
+        assertTrue(capped.hasMoreOlderReleases)
+    }
+
+    @Test
+    fun extractLocalizedNotesSelectsActiveLanguageAndStripsAutoTail() {
+        val raw = """
+            ## 更新内容（v0.4.4）
+
+            - **零重排**：输入法弹出不滚屏。
+
+            ---
+
+            ## What's New (v0.4.4)
+
+            - **Zero-reflow**: Soft keyboard overlay no longer scrolls.
+
+            ## What's Changed
+            * Some commit by @user in https://github.com/Wishing/WezMobile/pull/1
+
+            **Full Changelog**: https://github.com/Wishing/WezMobile/compare/v0.4.3...v0.4.4
+        """.trimIndent()
+
+        assertEquals(
+            "- **零重排**：输入法弹出不滚屏。",
+            AppUpdater.extractLocalizedNotes(raw, preferChinese = true),
+        )
+        assertEquals(
+            "- **Zero-reflow**: Soft keyboard overlay no longer scrolls.",
+            AppUpdater.extractLocalizedNotes(raw, preferChinese = false),
+        )
+
+        val custom = "Single language note.\n\n**Full Changelog**: https://example.com/compare"
+        assertEquals("Single language note.", AppUpdater.extractLocalizedNotes(custom, preferChinese = true))
+    }
+
+    @Test
+    fun formatCombinedReleaseNotesFormatsSingleAndMultiVersionUpgrades() {
+        fun fakeRelease(version: String, zhBullet: String, enBullet: String) = AppUpdater.ReleaseInfo(
+            tagName = "v$version",
+            version = version,
+            notes = "## 更新内容（v$version）\n\n- $zhBullet\n\n---\n\n## What's New (v$version)\n\n- $enBullet",
+            htmlUrl = "https://example.com/$version",
+            apkName = "WezMobile-v$version-android-arm64.apk",
+            apkUrl = "https://example.com/$version.apk",
+            sha256Url = null,
+        )
+
+        val singlePlan = AppUpdater.UpdatePlan(
+            latestRelease = fakeRelease("0.4.4", "零重排", "Zero reflow"),
+            includedReleases = listOf(fakeRelease("0.4.4", "零重排", "Zero reflow")),
+            hasMoreOlderReleases = false,
+        )
+        assertEquals(
+            "• 零重排",
+            AppUpdater.formatCombinedReleaseNotes(singlePlan, preferChinese = true, moreHint = "More..."),
+        )
+
+        val multiPlan = AppUpdater.UpdatePlan(
+            latestRelease = fakeRelease("0.4.4", "零重排", "Zero reflow"),
+            includedReleases = listOf(
+                fakeRelease("0.4.4", "零重排", "Zero reflow"),
+                fakeRelease("0.4.3", "双指缩放", "Pinch zoom"),
+            ),
+            hasMoreOlderReleases = true,
+        )
+        assertEquals(
+            "v0.4.4\n• Zero reflow\n\nv0.4.3\n• Pinch zoom\n\nMore...",
+            AppUpdater.formatCombinedReleaseNotes(multiPlan, preferChinese = false, moreHint = "More..."),
+        )
+    }
 }

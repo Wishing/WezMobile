@@ -85,7 +85,7 @@ flowchart LR
 
 ## 快速上手（2 分钟连上 Windows）
 
-1. **安装 APK**：从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-v0.4.4-android-arm64.apk`（支持 `arm64-v8a`；iOS 版本即将推出）。
+1. **安装 APK**：从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-v0.4.5-android-arm64.apk`（支持 `arm64-v8a`；iOS 版本即将推出）。
 2. **准备远端主机**：确保 Windows / Linux / macOS 主机已启用 OpenSSH Server（`sshd`）并安装了 WezTerm（`wezterm-mux-server`）。
 3. **导入 SSH 私钥**：在连接弹窗或「设置 → SSH 私钥」中导入或粘贴私钥。
 4. **远程 WezTerm 路径**（*不要双写 `\\`，也不要自己加引号*）：
@@ -101,8 +101,9 @@ flowchart LR
 
 ## 发布记录与路线图
 
-### 当前版本：`v0.4.4`
-- **弹/收输入法零重排、零滚屏**：弹出或收起系统输入法时保持远端 PTY 行数固定，不再触发 Windows ConPTY 重排与滚屏；扩展键栏紧贴输入法上方悬浮，GPU 渲染视口自动智能跟随当前光标行，并同步保持点击与长按选区坐标精确对齐。
+### 当前版本：`v0.4.5`
+- **跨版本更新日志聚合与按语言展示**：跨多个版本直接升级时，应用内更新弹窗会自动倒序汇总中间所有版本的更新内容，并仅展示当前应用语言（简体中文 / English）对应的说明。
+- **SSH 私钥管理与导入体验优化**：自动过滤并清理底层生成的 `.pub` 副产物文件，私钥列表不再出现重复或异常条目；在连接弹窗新导入的私钥即使先取消也会立即记住选中状态。
 
 ### 接下来规划
 - **iOS 客户端**：基于同一套共享 Rust 核心（`wezmobile-*`）打造的原生 Swift / SwiftUI + Metal 版本。

@@ -160,6 +160,7 @@
     <string name="update_available_title">Update available (%1$s)</string>
     <string name="update_version_transition">Current: v%1$s  →  Latest: %2$s</string>
     <string name="update_no_release_notes">No release notes provided.</string>
+    <string name="update_more_changes_on_github">Earlier changes omitted — tap GitHub ↗ above to view full history.</string>
     <string name="update_now">Update now</string>
     <string name="update_later">Later</string>
     <string name="update_ignore_version">Ignore</string>

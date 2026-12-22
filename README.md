@@ -85,7 +85,7 @@ flowchart LR
 
 ## Quick Start (2 Minutes to Windows)
 
-1. **Install the APK**: Download `WezMobile-v0.4.4-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`; iOS coming soon).
+1. **Install the APK**: Download `WezMobile-v0.4.5-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`; iOS coming soon).
 2. **Prepare the host**: Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed on your Windows, Linux, or macOS machine.
 3. **Add your SSH private key**: Open **Connect → Paste / Import key** (or **Settings → SSH Private Keys**).
 4. **Remote WezTerm path** *(do not double-escape `\\` or wrap in quotes)*:
@@ -101,8 +101,9 @@ flowchart LR
 
 ## Releases & Roadmap
 
-### Current Release: `v0.4.4`
-- **Zero-Reflow Soft Keyboard Overlay**: Opening or dismissing the system IME no longer resizes the remote PTY or triggers Windows ConPTY scrollback reflows; the Extra Keys bar floats smoothly above the keyboard while the GPU viewport automatically follows the active cursor row with pixel-accurate touch and selection mapping.
+### Current Release: `v0.4.5`
+- **Multi-Version In-App Changelog**: Upgrading across multiple versions now aggregates every skipped release's notes in reverse chronological order and automatically displays only your active app language (English or Chinese).
+- **Cleaner SSH Key Management**: Auto-generated `.pub` sidecars are now hidden from the SSH key list and cleaned up automatically when replacing or deleting keys; newly imported keys in the Connect dialog are remembered immediately even if you cancel before connecting.
 
 ### Upcoming
 - **iOS Client**: Native Swift / SwiftUI + Metal shell powered by the same shared Rust core (`wezmobile-*`).

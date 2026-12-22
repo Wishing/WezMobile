@@ -12,8 +12,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.FileProvider
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -26,6 +28,10 @@ import kotlin.concurrent.thread
 internal object AppUpdater {
     const val LATEST_RELEASE_API =
         "https://api.github.com/repos/Wishing/WezMobile/releases/latest"
+    private const val RELEASES_PER_PAGE = 10
+    private const val MAX_CHANGELOG_RELEASES = 6
+    const val RELEASES_LIST_API =
+        "https://api.github.com/repos/Wishing/WezMobile/releases?per_page=$RELEASES_PER_PAGE"
     const val RELEASES_PAGE_URL =
         "https://github.com/Wishing/WezMobile/releases"
     private const val PREFS_NAME = "app_updater"
@@ -50,6 +56,12 @@ internal object AppUpdater {
         val apkName: String,
         val apkUrl: String,
         val sha256Url: String?,
+    )
+
+    data class UpdatePlan(
+        val latestRelease: ReleaseInfo,
+        val includedReleases: List<ReleaseInfo>,
+        val hasMoreOlderReleases: Boolean,
     )
 
     data class DownloadedUpdate(
@@ -78,34 +90,10 @@ internal object AppUpdater {
         getDownloadedUpdate(activity)?.let { installApk(activity, it.apkFile) }
     }
 
-    fun parseSemVer(raw: String): List<Int>? {
-        val cleaned = raw.trim().removePrefix("v").removePrefix("V")
-            .substringBefore('-')
-            .substringBefore('+')
-            .trim()
-        if (cleaned.isEmpty()) return null
-        val parts = cleaned.split('.')
-        val numbers = parts.map { it.toIntOrNull() ?: return null }
-        return if (numbers.isNotEmpty()) numbers else null
-    }
-
-    fun isNewerVersion(remote: String, current: String): Boolean {
-        val remoteParts = parseSemVer(remote) ?: return false
-        val currentParts = parseSemVer(current) ?: return false
-        val maxLen = maxOf(remoteParts.size, currentParts.size)
-        for (i in 0 until maxLen) {
-            val r = remoteParts.getOrElse(i) { 0 }
-            val c = currentParts.getOrElse(i) { 0 }
-            if (r != c) return r > c
-        }
-        return false
-    }
-
-    fun parseExpectedSha256(content: String): String? {
-        val token = content.trim().split(Regex("\\s+")).firstOrNull()?.lowercase() ?: return null
-        return token.takeIf { it.length == 64 && it.all { ch -> ch in '0'..'9' || ch in 'a'..'f' } }
-    }
-
+    fun parseSemVer(raw: String): List<Int>? = AppUpdateParser.parseSemVer(raw)
+    fun compareSemVer(a: String, b: String): Int = AppUpdateParser.compareSemVer(a, b)
+    fun isNewerVersion(remote: String, current: String): Boolean = AppUpdateParser.isNewerVersion(remote, current)
+    fun parseExpectedSha256(content: String): String? = AppUpdateParser.parseExpectedSha256(content)
     fun selectReleaseInfo(
         tagName: String,
         draft: Boolean,
@@ -113,60 +101,14 @@ internal object AppUpdater {
         htmlUrl: String,
         notes: String,
         assets: List<Pair<String, String>>,
-    ): ReleaseInfo? {
-        if (draft || prerelease) return null
-        val trimmedTag = tagName.trim()
-        if (trimmedTag.isEmpty()) return null
-        val version = trimmedTag.removePrefix("v").removePrefix("V").trim()
-        if (version.isEmpty()) return null
-        val safeHtmlUrl = htmlUrl.trim().ifEmpty { RELEASES_PAGE_URL }
-
-        var arm64Apk: Pair<String, String>? = null
-        var fallbackApk: Pair<String, String>? = null
-        val sha256Urls = mutableMapOf<String, String>()
-
-        for ((rawName, rawUrl) in assets) {
-            val name = rawName.trim()
-            val url = rawUrl.trim()
-            if (name.isEmpty() || url.isEmpty()) continue
-            when {
-                name.endsWith("-arm64.apk", ignoreCase = true) -> arm64Apk = name to url
-                name.endsWith(".apk", ignoreCase = true) && fallbackApk == null -> fallbackApk = name to url
-                name.endsWith(".sha256", ignoreCase = true) -> sha256Urls[name] = url
-            }
-        }
-
-        val (apkName, apkUrl) = arm64Apk ?: fallbackApk ?: return null
-        val sha256Url = sha256Urls["$apkName.sha256"]
-        return ReleaseInfo(
-            tagName = trimmedTag,
-            version = version,
-            notes = notes.trim(),
-            htmlUrl = safeHtmlUrl,
-            apkName = apkName,
-            apkUrl = apkUrl,
-            sha256Url = sha256Url,
-        )
-    }
-
-    fun parseLatestReleaseJson(jsonText: String): ReleaseInfo? {
-        val root = JSONObject(jsonText)
-        val assetsArray = root.optJSONArray("assets") ?: return null
-        val assets = buildList {
-            for (i in 0 until assetsArray.length()) {
-                val asset = assetsArray.optJSONObject(i) ?: continue
-                add(asset.optString("name") to asset.optString("browser_download_url"))
-            }
-        }
-        return selectReleaseInfo(
-            tagName = root.optString("tag_name"),
-            draft = root.optBoolean("draft", false),
-            prerelease = root.optBoolean("prerelease", false),
-            htmlUrl = root.optString("html_url"),
-            notes = root.optString("body"),
-            assets = assets,
-        )
-    }
+    ): ReleaseInfo? = AppUpdateParser.selectReleaseInfo(tagName, draft, prerelease, htmlUrl, notes, assets)
+    fun parseLatestReleaseJson(jsonText: String): ReleaseInfo? = AppUpdateParser.parseLatestReleaseJson(jsonText)
+    fun parseReleasesListJson(jsonText: String): List<ReleaseInfo> = AppUpdateParser.parseReleasesListJson(jsonText)
+    fun buildUpdatePlan(
+        releases: List<ReleaseInfo>,
+        currentVersion: String,
+        maxChangelogReleases: Int = MAX_CHANGELOG_RELEASES,
+    ): UpdatePlan? = AppUpdateParser.buildUpdatePlan(releases, currentVersion, maxChangelogReleases)
 
     fun cleanupCachedApks(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -252,17 +194,18 @@ internal object AppUpdater {
 
         thread(name = "updater-check", isDaemon = true) {
             val result = runCatching {
-                val json = fetchText(LATEST_RELEASE_API, acceptHeader = "application/vnd.github+json")
-                parseLatestReleaseJson(json)
+                val json = fetchText(RELEASES_LIST_API, acceptHeader = "application/vnd.github+json")
+                val releases = parseReleasesListJson(json)
+                buildUpdatePlan(releases, currentVersion)
             }
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 checkingDialog?.dismiss()
-                result.onSuccess { release ->
-                    if (release != null && isNewerVersion(release.version, currentVersion)) {
+                result.onSuccess { plan ->
+                    if (plan != null) {
                         val ignoredVersion = prefs.getString(KEY_IGNORED_VERSION, null)
-                        if (manual || ignoredVersion != release.version) {
-                            showUpdateDialog(activity, release, currentVersion, manual, onStateChanged)
+                        if (manual || ignoredVersion != plan.latestRelease.version) {
+                            showUpdateDialog(activity, plan, currentVersion, manual, onStateChanged)
                         }
                     } else if (manual) {
                         MaterialAlertDialogBuilder(activity)
@@ -290,46 +233,31 @@ internal object AppUpdater {
         }
     }
 
-    fun formatReleaseNotesForDialog(raw: String): String {
-        val cleanedLines = raw.lineSequence().map { rawLine ->
-            var line = rawLine.trimEnd()
-            val trimmed = line.trim()
-            when {
-                trimmed == "---" || trimmed == "***" -> ""
-                trimmed.startsWith("## ") -> trimmed.removePrefix("## ").trim()
-                trimmed.startsWith("### ") -> trimmed.removePrefix("### ").trim()
-                trimmed.startsWith("- ") -> "• " + trimmed.removePrefix("- ").trim()
-                trimmed.startsWith("* ") -> "• " + trimmed.removePrefix("* ").trim()
-                else -> trimmed
-            }.let { s ->
-                s.replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
-                    .replace("**", "")
-                    .replace("`", "")
-            }
+    fun formatReleaseNotesForDialog(raw: String): String = AppUpdateParser.formatReleaseNotesForDialog(raw)
+    fun extractLocalizedNotes(raw: String, preferChinese: Boolean): String =
+        AppUpdateParser.extractLocalizedNotes(raw, preferChinese)
+    fun formatCombinedReleaseNotes(
+        plan: UpdatePlan,
+        preferChinese: Boolean,
+        moreHint: String? = null,
+    ): String = AppUpdateParser.formatCombinedReleaseNotes(plan, preferChinese, moreHint)
+
+    private fun isChineseLocale(context: Context): Boolean {
+        val appLocales = AppCompatDelegate.getApplicationLocales()
+        if (!appLocales.isEmpty) {
+            return appLocales[0]?.language?.equals("zh", ignoreCase = true) == true
         }
-        val result = mutableListOf<String>()
-        var lastBlank = true
-        for (line in cleanedLines) {
-            if (line.isBlank()) {
-                if (!lastBlank) {
-                    result.add("")
-                    lastBlank = true
-                }
-            } else {
-                result.add(line)
-                lastBlank = false
-            }
-        }
-        return result.joinToString("\n").trim()
+        return context.resources.configuration.locales[0]?.language?.equals("zh", ignoreCase = true) == true
     }
 
     private fun showUpdateDialog(
         activity: AppCompatActivity,
-        release: ReleaseInfo,
+        plan: UpdatePlan,
         currentVersion: String,
         manual: Boolean,
         onStateChanged: (() -> Unit)? = null,
     ) {
+        val release = plan.latestRelease
         val density = activity.resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
         val maxLogHeightPx = minOf(
@@ -375,7 +303,11 @@ internal object AppUpdater {
         }
 
         val messageView = TextView(activity).apply {
-            val formattedNotes = formatReleaseNotesForDialog(release.notes)
+            val formattedNotes = formatCombinedReleaseNotes(
+                plan = plan,
+                preferChinese = isChineseLocale(activity),
+                moreHint = activity.getString(R.string.update_more_changes_on_github),
+            )
             text = formattedNotes.ifBlank {
                 activity.getString(R.string.update_no_release_notes)
             }

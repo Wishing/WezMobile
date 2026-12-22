@@ -184,10 +184,51 @@ class MainActivity : AppCompatActivity() {
             ),
         )
 
-        // The keyboard is a normal child below this weighted container.  It
-        // therefore consumes layout height instead of covering terminal rows.
-        // SurfaceView receives surfaceChanged whenever that split moves, and
-        // the native side resizes both its WezTerm model and the remote PTY.
+        initTerminalSurfaceAndControllers(contentColumn)
+        initTerminalKeyboardAndCallbacks()
+        val statusBar = buildTopStatusBar()
+        contentColumn.addView(
+            statusBar,
+            0,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        contentColumn.addView(TerminalTheme.hairlineDivider(this), 1)
+        contentColumn.addView(
+            terminalKeyboard,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        initOverlayWidgets()
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
+            val safe = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout(),
+            )
+            lastSafeLeft = safe.left
+            lastSafeTop = safe.top
+            lastSafeRight = safe.right
+            lastSafeBottom = safe.bottom
+            applyRootWindowPadding()
+            val imeBottom = windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            imeCurrentlyVisible = imeBottom > 0
+            applyImeOverlayInset(imeBottom)
+            windowInsets
+        }
+
+        setContentView(root)
+        ViewCompat.requestApplyInsets(root)
+        updateTerminalInputState()
+        AppUpdater.cleanupCachedApks(this)
+        AppUpdater.checkForUpdate(this, manual = false)
+    }
+
+    private fun initTerminalSurfaceAndControllers(contentColumn: LinearLayout) {
         terminalContainer = FrameLayout(this)
         contentColumn.addView(
             terminalContainer,
@@ -217,6 +258,9 @@ class MainActivity : AppCompatActivity() {
             ),
         )
 
+    }
+
+    private fun initTerminalKeyboardAndCallbacks() {
         terminalKeyboard = TerminalKeyboardView(this).apply {
             visibility = android.view.View.GONE
             onKeyRequested = { keyCode, unicodeCodePoint, metaState ->
@@ -261,6 +305,35 @@ class MainActivity : AppCompatActivity() {
         terminalSurface.onSelectionExitRequested = { finishTerminalSelection() }
         terminalSurface.onViewportOffsetChanged = { offset -> updateViewportStatus(offset) }
 
+        terminalSurface.onRendererStatusChanged = { ready, detail ->
+            rendererReady = ready
+            rendererDetail = detail
+            if (!NativeBridge.nativeSshHasSession() && !NativeBridge.nativeMuxHasSession()) {
+                statusText.text = if (ready) {
+                    getString(R.string.app_name)
+                } else {
+                    getString(R.string.renderer_failed, detail)
+                }
+            }
+            if (ready) {
+                applyTerminalZoomFromPreferences(force = false)
+                scheduleRemotePtyResizeSync()
+                maybeAutoReconnectMux()
+            }
+        }
+        terminalSurface.onSurfaceGeometryChanged = {
+            scheduleRemotePtyResizeSync()
+        }
+        terminalSurface.onZoomChanged = { percent ->
+            applyLivePinchZoom(percent)
+        }
+        terminalSurface.onZoomCommitted = { percent ->
+            commitPinchZoom(percent)
+        }
+
+    }
+
+    private fun buildTopStatusBar(): LinearLayout {
         val statusBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -324,36 +397,6 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
             }
         }
-        historyBottomButton = Button(this).apply {
-            text = getString(R.string.history_live_button)
-            contentDescription = getString(R.string.history_live_description)
-            textSize = 12f
-            minHeight = 0
-            minWidth = 0
-            includeFontPadding = false
-            gravity = Gravity.CENTER
-            setPadding(dp(12), 0, dp(12), 0)
-            visibility = View.GONE
-            TerminalTheme.styleTacticalButton(
-                this,
-                fillColor = 0xE6151B26.toInt(),
-                strokeColor = TerminalTheme.BORDER,
-                pressedColor = TerminalTheme.ACTIVE_FILL,
-                textColor = TerminalTheme.INK_PRIMARY,
-                radiusDp = 999f,
-            )
-            setOnClickListener { terminalSurface.scrollToBottom() }
-        }
-        terminalContainer.addView(
-            historyBottomButton,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                dp(32),
-                Gravity.BOTTOM or Gravity.END,
-            ).apply {
-                setMargins(0, 0, dp(12), dp(12))
-            },
-        )
         muxPreviousButton = compactToolbarButton("◀", R.string.mux_previous_tab) {
             runMuxCommand(getString(R.string.mux_switching_tab)) {
                 NativeBridge.nativeMuxActivateRelative(-1)
@@ -436,50 +479,40 @@ class MainActivity : AppCompatActivity() {
             connectButton,
             LinearLayout.LayoutParams(dp(38), dp(32)),
         )
-        contentColumn.addView(
-            statusBar,
-            0,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
+        return statusBar
+    }
+
+    private fun initOverlayWidgets() {
+        historyBottomButton = Button(this).apply {
+            text = getString(R.string.history_live_button)
+            contentDescription = getString(R.string.history_live_description)
+            textSize = 12f
+            minHeight = 0
+            minWidth = 0
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(12), 0)
+            visibility = View.GONE
+            TerminalTheme.styleTacticalButton(
+                this,
+                fillColor = 0xE6151B26.toInt(),
+                strokeColor = TerminalTheme.BORDER,
+                pressedColor = TerminalTheme.ACTIVE_FILL,
+                textColor = TerminalTheme.INK_PRIMARY,
+                radiusDp = 999f,
+            )
+            setOnClickListener { terminalSurface.scrollToBottom() }
+        }
+        terminalContainer.addView(
+            historyBottomButton,
+            FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
+                dp(32),
+                Gravity.BOTTOM or Gravity.END,
+            ).apply {
+                setMargins(0, 0, dp(12), dp(12))
+            },
         )
-        contentColumn.addView(TerminalTheme.hairlineDivider(this), 1)
-
-        contentColumn.addView(
-            terminalKeyboard,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-
-        terminalSurface.onRendererStatusChanged = { ready, detail ->
-            rendererReady = ready
-            rendererDetail = detail
-            if (!NativeBridge.nativeSshHasSession() && !NativeBridge.nativeMuxHasSession()) {
-                statusText.text = if (ready) {
-                    getString(R.string.app_name)
-                } else {
-                    getString(R.string.renderer_failed, detail)
-                }
-            }
-            if (ready) {
-                applyTerminalZoomFromPreferences(force = false)
-                scheduleRemotePtyResizeSync()
-                maybeAutoReconnectMux()
-            }
-        }
-        terminalSurface.onSurfaceGeometryChanged = {
-            scheduleRemotePtyResizeSync()
-        }
-        terminalSurface.onZoomChanged = { percent ->
-            applyLivePinchZoom(percent)
-        }
-        terminalSurface.onZoomCommitted = { percent ->
-            commitPinchZoom(percent)
-        }
-
         zoomHudPill = TextView(this).apply {
             textSize = 12.5f
             typeface = android.graphics.Typeface.create(
@@ -507,28 +540,8 @@ class MainActivity : AppCompatActivity() {
             },
         )
 
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
-            val safe = windowInsets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or
-                    WindowInsetsCompat.Type.displayCutout(),
-            )
-            lastSafeLeft = safe.left
-            lastSafeTop = safe.top
-            lastSafeRight = safe.right
-            lastSafeBottom = safe.bottom
-            applyRootWindowPadding()
-            val imeBottom = windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            imeCurrentlyVisible = imeBottom > 0
-            applyImeOverlayInset(imeBottom)
-            windowInsets
-        }
-
-        setContentView(root)
-        ViewCompat.requestApplyInsets(root)
-        updateTerminalInputState()
-        AppUpdater.cleanupCachedApks(this)
-        AppUpdater.checkForUpdate(this, manual = false)
     }
+
 
     override fun onStart() {
         super.onStart()

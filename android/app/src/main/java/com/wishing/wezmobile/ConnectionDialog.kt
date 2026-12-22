@@ -184,8 +184,12 @@ internal object ConnectionDialog {
         )
 
         val noKeyLabel = activity.getString(R.string.ssh_key_none_password)
-        var selectedKeyName = selectedProfile?.identityKeyName?.ifBlank { null }
-            ?: preferences.getString(ProfileStore.PREFERENCE_IDENTITY_KEY, "").orEmpty().ifBlank { null }
+        val availableKeys = SshKeyStore.listKeyNames(activity)
+        var selectedKeyName = (
+            selectedProfile?.identityKeyName?.ifBlank { null }
+                ?: preferences.getString(ProfileStore.PREFERENCE_IDENTITY_KEY, "").orEmpty().ifBlank { null }
+                ?: if (selectedProfile == null) availableKeys.singleOrNull() else null
+            )?.takeIf { it in availableKeys }
         fun keyDropdownItems(): List<String> = listOf(noKeyLabel) + SshKeyStore.listKeyNames(activity)
         val keyField = ObsidianFormFields.dropdownField(
             context = activity,
@@ -204,6 +208,12 @@ internal object ConnectionDialog {
             )
             keyField.input.setText(selectedKeyName ?: noKeyLabel, false)
         }
+        fun rememberImportedKey(imported: String) {
+            preferences.edit()
+                .putString(ProfileStore.PREFERENCE_IDENTITY_KEY, imported)
+                .apply()
+            refreshKeyDropdown(imported)
+        }
 
         val keyActionsRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -218,7 +228,7 @@ internal object ConnectionDialog {
                     setPadding(dp(8), 0, dp(8), 0)
                     TerminalTheme.styleTacticalButton(this, mono = false)
                     setOnClickListener {
-                        onImportKeyFromFile { imported -> refreshKeyDropdown(imported) }
+                        onImportKeyFromFile { imported -> rememberImportedKey(imported) }
                     }
                 },
                 LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(5) },
@@ -235,7 +245,7 @@ internal object ConnectionDialog {
                     setOnClickListener {
                         SshKeyDialogs.showEditorDialog(activity, existingName = null) { imported ->
                             onKeyImported(imported)
-                            refreshKeyDropdown(imported)
+                            rememberImportedKey(imported)
                         }
                     }
                 },

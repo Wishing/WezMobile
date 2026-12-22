@@ -21,10 +21,13 @@ internal object SshKeyStore {
 
     fun knownHostsFile(context: Context): File = File(sshDir(context), "known_hosts")
 
+    internal fun isPrivateKeyFileName(name: String): Boolean =
+        name.isNotBlank() && !name.endsWith(".pub", ignoreCase = true)
+
     fun listKeyNames(context: Context): List<String> =
         identitiesDir(context)
             .listFiles()
-            ?.filter { it.isFile }
+            ?.filter { it.isFile && isPrivateKeyFileName(it.name) }
             ?.map { it.name }
             ?.sorted()
             ?: emptyList()
@@ -32,7 +35,7 @@ internal object SshKeyStore {
     fun listKeyInfos(context: Context): List<KeyInfo> =
         identitiesDir(context)
             .listFiles()
-            ?.filter { it.isFile }
+            ?.filter { it.isFile && isPrivateKeyFileName(it.name) }
             ?.sortedBy { it.name }
             ?.map { file ->
                 val header = runCatching {
@@ -69,6 +72,8 @@ internal object SshKeyStore {
 
     fun deleteKey(context: Context, name: String): Boolean {
         val file = keyFile(context, name) ?: return false
+        val pubCompanion = File(identitiesDir(context), "${file.name}.pub")
+        if (pubCompanion.isFile) pubCompanion.delete()
         return file.delete()
     }
 
@@ -141,6 +146,8 @@ internal object SshKeyStore {
         }
         val safeName = sanitizeName(rawName.ifBlank { "id_key" })
         val out = File(identitiesDir(context), safeName)
+        val pubCompanion = File(identitiesDir(context), "$safeName.pub")
+        if (pubCompanion.isFile) pubCompanion.delete()
         out.writeText(trimmed + "\n", Charsets.UTF_8)
         out.setReadable(false, false)
         out.setWritable(false, false)
