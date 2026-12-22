@@ -72,7 +72,7 @@ impl MuxPromptBridge {
     }
 }
 
-impl wezterm_client::AndroidSshPromptHandler for MuxPromptBridge {
+impl wezterm_client::MobileSshPromptHandler for MuxPromptBridge {
     fn verify_host(&self, message: String) -> anyhow::Result<bool> {
         let (tx, rx) = mpsc::channel();
         {
@@ -95,7 +95,7 @@ impl wezterm_client::AndroidSshPromptHandler for MuxPromptBridge {
         &self,
         username: String,
         instructions: String,
-        prompts: Vec<wezterm_client::AndroidSshAuthPrompt>,
+        prompts: Vec<wezterm_client::MobileSshAuthPrompt>,
     ) -> anyhow::Result<Vec<String>> {
         let (tx, rx) = mpsc::channel();
         {

@@ -126,15 +126,15 @@ pub fn android_key_bytes(key_code: i32, unicode_code_point: i32, meta_state: i32
 }
 
 #[derive(Debug)]
-struct AndroidTerminalConfiguration;
+struct MobileTerminalConfiguration;
 
-impl TerminalConfiguration for AndroidTerminalConfiguration {
+impl TerminalConfiguration for MobileTerminalConfiguration {
     fn scrollback_size(&self) -> usize {
         2_000
     }
 
     fn color_palette(&self) -> ColorPalette {
-        android_palette()
+        mobile_palette()
     }
 
     // Without this the terminal parser silently drops kitty `_G` graphics
@@ -145,7 +145,7 @@ impl TerminalConfiguration for AndroidTerminalConfiguration {
     }
 }
 
-fn android_palette() -> ColorPalette {
+fn mobile_palette() -> ColorPalette {
     let mut palette = ColorPalette::default();
     palette.background = SrgbaTuple(0.0, 0.0, 0.0, 1.0);
     palette.foreground = SrgbaTuple(214.0 / 255.0, 224.0 / 255.0, 240.0 / 255.0, 1.0);
@@ -273,7 +273,7 @@ impl TerminalModel {
         Self {
             terminal: Terminal::new(
                 terminal_size(columns, rows, pixel_width, pixel_height, dpi),
-                Arc::new(AndroidTerminalConfiguration),
+                Arc::new(MobileTerminalConfiguration),
                 "WezMobile",
                 env!("CARGO_PKG_VERSION"),
                 Box::new(Vec::<u8>::new()),
@@ -324,7 +324,7 @@ impl TerminalModel {
         let viewport_offset = first_visible_row.saturating_sub(first_view_row);
         let mut lines = screen.lines_in_phys_range(first_view_row..first_view_row + size.rows);
         let mut cells = Vec::new();
-        let palette = android_palette();
+        let palette = mobile_palette();
         let default_style = snapshot_attributes(&CellAttributes::blank(), &palette);
         let wrapped_rows = lines
             .iter()
@@ -706,7 +706,7 @@ mod tests {
         assert_eq!(cell.text, " ");
         assert_eq!(
             cell.style,
-            snapshot_attributes(&CellAttributes::blank(), &android_palette())
+            snapshot_attributes(&CellAttributes::blank(), &mobile_palette())
         );
         assert_eq!(cell.images.len(), 1);
         let image = &cell.images[0];
@@ -735,7 +735,7 @@ mod tests {
             .filter(|cell| !cell.images.is_empty())
             .collect();
         // The upstream default config drops `_G` payloads silently; this
-        // assertion only holds because AndroidTerminalConfiguration enables
+        // assertion only holds because MobileTerminalConfiguration enables
         // kitty graphics.
         assert_eq!(imaged.len(), 1);
         let cell = imaged[0];
@@ -749,7 +749,7 @@ mod tests {
 
     #[test]
     fn snapshot_row_cells_retains_blank_and_continuation_image_slices() {
-        let palette = android_palette();
+        let palette = mobile_palette();
         let default_style = snapshot_attributes(&CellAttributes::blank(), &palette);
         let data = Arc::new(ImageData::with_data(
             wezterm_term::image::ImageDataType::new_single_frame(1, 1, vec![255, 0, 0, 255]),

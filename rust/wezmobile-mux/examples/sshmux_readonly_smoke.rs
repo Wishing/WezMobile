@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
-use wezmobile_mux::{AndroidMuxSession, MuxEndpoint, MuxEvent};
+use wezmobile_mux::{MobileMuxSession, MuxEndpoint, MuxEvent};
 use wezterm_term::TerminalSize;
 
 fn required(name: &str) -> anyhow::Result<String> {
@@ -30,7 +30,7 @@ fn main() -> anyhow::Result<()> {
         .and_then(|value| value.parse().ok())
         .unwrap_or(22);
     let endpoint = MuxEndpoint::new(host, user, port, files_dir, Some(identity), remote_wezterm)?;
-    let session = AndroidMuxSession::start(
+    let session = MobileMuxSession::start(
         endpoint,
         TerminalSize {
             rows: optional_usize("wezmobile_mux_ROWS", 24),

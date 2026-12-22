@@ -51,13 +51,13 @@ impl SshEndpoint {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AndroidSshConfig {
+pub struct MobileSshConfig {
     endpoint: SshEndpoint,
     ssh_dir: PathBuf,
     identity_file: Option<PathBuf>,
 }
 
-impl AndroidSshConfig {
+impl MobileSshConfig {
     /// Builds a connection description rooted below Android's app-private
     /// `filesDir`. No default desktop SSH config or credential path is used.
     pub fn new(
@@ -131,11 +131,11 @@ impl AndroidSshConfig {
         Ok(map)
     }
 
-    pub fn connect(&self) -> Result<AndroidSshSession, SessionControlError> {
+    pub fn connect(&self) -> Result<MobileSshSession, SessionControlError> {
         let config = self.to_config_map()?;
         let (session, events) = Session::connect(config)
             .map_err(|error| SessionControlError::Start(error.to_string()))?;
-        Ok(AndroidSshSession {
+        Ok(MobileSshSession {
             session,
             events,
             pending_host_verification: None,
@@ -223,7 +223,7 @@ struct ActivePty {
 
 /// Owns the transport thread and protocol session independently from any
 /// Android `Surface`. UI code polls events and answers challenges explicitly.
-pub struct AndroidSshSession {
+pub struct MobileSshSession {
     session: Session,
     events: Receiver<SessionEvent>,
     pending_host_verification: Option<PendingHostVerification>,
@@ -235,7 +235,7 @@ pub struct AndroidSshSession {
     pty_notice: Option<ClientEvent>,
 }
 
-impl AndroidSshSession {
+impl MobileSshSession {
     pub fn session(&self) -> Session {
         self.session.clone()
     }
@@ -533,13 +533,13 @@ pub enum ConfigError {
     InvalidUser,
     #[error("SSH port must be in 1..=65535")]
     InvalidPort,
-    #[error("Android app files directory must be an absolute normalized non-root path: {0:?}")]
+    #[error("App files directory must be an absolute normalized non-root path: {0:?}")]
     InvalidAppFilesDirectory(PathBuf),
     #[error(
         "identity must be an absolute normalized path below the app-private SSH directory: {0:?}"
     )]
     IdentityOutsidePrivateStorage(PathBuf),
-    #[error("Android SSH path is not valid UTF-8: {0:?}")]
+    #[error("SSH path is not valid UTF-8: {0:?}")]
     NonUtf8Path(PathBuf),
 }
 
@@ -646,7 +646,7 @@ mod tests {
 
     #[test]
     fn produces_isolated_password_capable_config_without_default_identity() {
-        let config = AndroidSshConfig::new(endpoint(), "/data/user/0/app/files").unwrap();
+        let config = MobileSshConfig::new(endpoint(), "/data/user/0/app/files").unwrap();
         let map = config.to_config_map().unwrap();
 
         assert_eq!(map.len(), 14);
@@ -678,7 +678,7 @@ mod tests {
 
     #[test]
     fn accepts_only_an_imported_private_identity_path() {
-        let config = AndroidSshConfig::new(endpoint(), "/data/user/0/app/files")
+        let config = MobileSshConfig::new(endpoint(), "/data/user/0/app/files")
             .unwrap()
             .with_identity_file("/data/user/0/app/files/ssh/identities/id_ed25519")
             .unwrap();
@@ -687,7 +687,7 @@ mod tests {
             "/data/user/0/app/files/ssh/identities/id_ed25519"
         );
 
-        let outside = AndroidSshConfig::new(endpoint(), "/data/user/0/app/files")
+        let outside = MobileSshConfig::new(endpoint(), "/data/user/0/app/files")
             .unwrap()
             .with_identity_file("/sdcard/Download/id_ed25519");
         assert!(matches!(
@@ -695,7 +695,7 @@ mod tests {
             Err(ConfigError::IdentityOutsidePrivateStorage(_))
         ));
 
-        let traversal = AndroidSshConfig::new(endpoint(), "/data/user/0/app/files")
+        let traversal = MobileSshConfig::new(endpoint(), "/data/user/0/app/files")
             .unwrap()
             .with_identity_file("/data/user/0/app/files/ssh/../leak");
         assert!(matches!(
@@ -707,11 +707,11 @@ mod tests {
     #[test]
     fn refuses_relative_or_root_storage() {
         assert!(matches!(
-            AndroidSshConfig::new(endpoint(), "relative/files"),
+            MobileSshConfig::new(endpoint(), "relative/files"),
             Err(ConfigError::InvalidAppFilesDirectory(_))
         ));
         assert!(matches!(
-            AndroidSshConfig::new(endpoint(), "/"),
+            MobileSshConfig::new(endpoint(), "/"),
             Err(ConfigError::InvalidAppFilesDirectory(_))
         ));
     }

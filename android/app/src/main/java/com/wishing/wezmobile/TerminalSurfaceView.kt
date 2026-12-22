@@ -594,7 +594,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
         )
         onRendererStatusChanged?.invoke(
             nativeSurfaceAttached,
-            if (nativeSurfaceAttached) "WezTerm + HarfBuzz/FreeType / wgpu Vulkan" else "see WezTermAndroid logcat",
+            if (nativeSurfaceAttached) "WezTerm + HarfBuzz/FreeType / wgpu Vulkan" else "see WezMobile logcat",
         )
         if (nativeSurfaceAttached) {
             onSurfaceGeometryChanged?.invoke()

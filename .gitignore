@@ -30,3 +30,5 @@ local.properties
 *.p12
 .env
 .env.*
+ios/Build/
+ios/WezMobile.xcodeproj/

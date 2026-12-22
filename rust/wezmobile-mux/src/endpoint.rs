@@ -1,18 +1,18 @@
 use crate::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AndroidViewport {
+pub struct MobileViewport {
     pub top: isize,
     pub live_top: isize,
     pub rows: usize,
     pub max_offset: usize,
 }
 
-pub fn android_viewport(
+pub fn mobile_viewport(
     dimensions: &RenderableDimensions,
     android_rows: usize,
     pinned_top: Option<isize>,
-) -> AndroidViewport {
+) -> MobileViewport {
     let rows = android_rows.max(1);
     // Another client can resize the same remote mux window after Android has
     // sent its preferred size.  In that case render the bottom-most rows that
@@ -32,7 +32,7 @@ pub fn android_viewport(
         Some(top) => top.clamp(oldest_top, live_top),
         None => live_top,
     };
-    AndroidViewport {
+    MobileViewport {
         top,
         live_top,
         rows,
@@ -47,7 +47,7 @@ pub const fn codec_version() -> usize {
 
 #[derive(Debug, Clone)]
 pub struct MuxEndpoint {
-    pub(crate) ssh: AndroidSshConfig,
+    pub(crate) ssh: MobileSshConfig,
     pub(crate) remote_wezterm_path: String,
 }
 
@@ -61,7 +61,7 @@ impl MuxEndpoint {
         remote_wezterm_path: impl Into<String>,
     ) -> anyhow::Result<Self> {
         let endpoint = SshEndpoint::new(host, user, port)?;
-        let mut ssh = AndroidSshConfig::new(endpoint, app_files_dir)?;
+        let mut ssh = MobileSshConfig::new(endpoint, app_files_dir)?;
         if let Some(identity) = identity_file {
             ssh = ssh.with_identity_file(identity)?;
         }
@@ -83,7 +83,7 @@ impl MuxEndpoint {
     pub(crate) fn to_domain(&self) -> anyhow::Result<SshDomain> {
         let ssh_option = self.ssh.to_config_map()?.into_iter().collect();
         Ok(SshDomain {
-            name: "android-sshmux".to_string(),
+            name: "wezmobile-sshmux".to_string(),
             // Keep port in ssh_option. This avoids upstream's host:port
             // splitter misinterpreting a raw IPv6 address.
             remote_address: self.ssh.endpoint().host().to_string(),

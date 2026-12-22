@@ -1,0 +1,15 @@
+[package]
+name = "wezmobile-runtime"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+anyhow = "1.0"
+log = "0.4"
+serde_json = "1.0"
+wezmobile-core = { path = "../wezmobile-core" }
+wezmobile-mux = { path = "../wezmobile-mux" }
+wezmobile-render = { path = "../wezmobile-render" }
+wezmobile-ssh = { path = "../wezmobile-ssh" }
+wezterm-term = { git = "https://github.com/wezterm/wezterm.git", rev = "d2f3f05b38f26a872f4b0bfbb3d2eaa7bdfc1b0b" }

@@ -80,7 +80,16 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSurfaceCrea
             None
         };
         let initial_terminal = cached_mux_frame.as_ref().unwrap_or(&terminal);
-        let mut renderer = Renderer::new(ptr, width, height, density_dpi, initial_terminal)?;
+        let mut renderer = Renderer::new(
+            AndroidWindow::new(ptr),
+            width,
+            height,
+            density_dpi,
+            current_zoom_percent(),
+            current_ime_inset_px(),
+            initial_terminal,
+        )?;
+        LAST_IME_Y_SHIFT_PX.with(|slot| slot.set(renderer.last_ime_y_shift_px()));
         if !mux_ready || cached_mux_frame.is_some() {
             renderer.render()?;
         }
@@ -140,6 +149,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSurfaceChan
             let width = width.max(1) as u32;
             let height = height.max(1) as u32;
             let mux_ready = MUX_READY.load(Ordering::SeqCst);
+            let local_snapshot = terminal_snapshot_for_surface(width, height, renderer.density_dpi);
             let cached_mux_frame = if mux_ready {
                 LAST_MUX_FRAME.with(|frame| frame.borrow().clone())
             } else {
@@ -147,9 +157,17 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSurfaceChan
             };
             let terminal = cached_mux_frame
                 .clone()
-                .unwrap_or_else(|| terminal_snapshot_for_surface(width, height, renderer.density_dpi));
+                .unwrap_or_else(|| local_snapshot.clone());
             let selection = VIEW_INTERACTION.with(|interaction| interaction.borrow().selection);
-            renderer.resize(width, height, &terminal, selection)?;
+            renderer.resize(
+                width,
+                height,
+                current_zoom_percent(),
+                current_ime_inset_px(),
+                &terminal,
+                selection,
+            )?;
+            LAST_IME_Y_SHIFT_PX.with(|slot| slot.set(renderer.last_ime_y_shift_px()));
             if !mux_ready {
                 // See nativeSurfaceCreated: never let the local placeholder
                 // snapshot clear the SSHMUX history anchor.
@@ -529,7 +547,7 @@ pub(crate) fn begin_viewport_export_envelope() -> String {
     let pinned_top = VIEW_INTERACTION.with(|interaction| interaction.borrow().pinned_top);
     let mux_handle = {
         match mux_session_slot().lock() {
-            Ok(slot) => slot.as_ref().map(AndroidMuxSession::command_handle),
+            Ok(slot) => slot.as_ref().map(MobileMuxSession::command_handle),
             Err(_) => {
                 log::error!("nativeBeginViewportExport: SSHMUX session lock is poisoned");
                 None

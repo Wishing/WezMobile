@@ -1,0 +1,4 @@
+module WezMobileCore {
+    header "wezmobile_ios.h"
+    export *
+}

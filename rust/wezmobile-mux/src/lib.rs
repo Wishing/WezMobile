@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use termwiz::surface::SEQ_ZERO;
 use wezmobile_core::{snapshot_row_cells, CellStyleSnapshot, TerminalSnapshot};
-use wezmobile_ssh::{AndroidSshConfig, SshEndpoint};
+use wezmobile_ssh::{MobileSshConfig, SshEndpoint};
 use wezterm_client::domain::{ClientDomain, ClientDomainConfig};
 use wezterm_client::pane::ClientPane;
 use wezterm_term::color::{ColorAttribute, ColorPalette, SrgbaTuple};
@@ -40,14 +40,14 @@ mod prompt;
 mod runtime;
 
 pub use endpoint::{
-    AndroidViewport, MuxAuthPrompt, MuxEndpoint, MuxEvent, MuxTabInfo, MuxViewSnapshot,
-    android_viewport, codec_version,
+    MobileViewport, MuxAuthPrompt, MuxEndpoint, MuxEvent, MuxTabInfo, MuxViewSnapshot,
+    mobile_viewport, codec_version,
 };
 pub(crate) use prompt::*;
 pub(crate) use runtime::*;
 
 /// same-process reconnects never deadlock on `promise::spawn::set_schedulers`.
-pub struct AndroidMuxSession {
+pub struct MobileMuxSession {
     generation: u64,
     runtime_tx: Sender<RuntimeMessage>,
     event_tx: Sender<MuxEvent>,
@@ -56,7 +56,7 @@ pub struct AndroidMuxSession {
 }
 
 
-impl AndroidMuxSession {
+impl MobileMuxSession {
     pub fn start(
         endpoint: MuxEndpoint,
         size: TerminalSize,
@@ -66,7 +66,7 @@ impl AndroidMuxSession {
         let generation = NEXT_GENERATION.fetch_add(1, Ordering::SeqCst);
         let (event_tx, event_rx) = mpsc::channel();
         let prompt_bridge = Arc::new(MuxPromptBridge::new(event_tx.clone()));
-        wezterm_client::set_android_ssh_prompt_handler(Some(prompt_bridge.clone()));
+        wezterm_client::set_mobile_ssh_prompt_handler(Some(prompt_bridge.clone()));
 
         runtime_tx
             .send(RuntimeMessage::Connect {
@@ -131,8 +131,8 @@ impl AndroidMuxSession {
     /// command sender. Callers clone this under the session mutex and then
     /// wait for replies without holding that mutex, so the UI pump keeps
     /// making progress while an export RPC hydrates.
-    pub fn command_handle(&self) -> AndroidMuxCommandHandle {
-        AndroidMuxCommandHandle {
+    pub fn command_handle(&self) -> MobileMuxCommandHandle {
+        MobileMuxCommandHandle {
             generation: self.generation,
             runtime_tx: self.runtime_tx.clone(),
         }
@@ -248,7 +248,7 @@ impl AndroidMuxSession {
     }
 }
 
-impl Drop for AndroidMuxSession {
+impl Drop for MobileMuxSession {
     fn drop(&mut self) {
         self.prompt_bridge.cancel_pending();
         let (tx, rx) = mpsc::channel();
@@ -262,12 +262,12 @@ impl Drop for AndroidMuxSession {
 
 /// Cloneable, lock-free handle onto the mux runtime command queue.
 #[derive(Clone)]
-pub struct AndroidMuxCommandHandle {
+pub struct MobileMuxCommandHandle {
     generation: u64,
     runtime_tx: Sender<RuntimeMessage>,
 }
 
-impl AndroidMuxCommandHandle {
+impl MobileMuxCommandHandle {
     /// Queues one cross-scrollback text export and returns the reply
     /// channel. The runtime thread answers from the executor, so waiting on
     /// the receiver never blocks the runtime loop.
@@ -284,7 +284,7 @@ impl AndroidMuxCommandHandle {
     }
 }
 
-/// Waits for a queued [`AndroidMuxCommandHandle::begin_viewport_export`]
+/// Waits for a queued [`MobileMuxCommandHandle::begin_viewport_export`]
 /// reply. `timeout` is caller-chosen because a long scrollback export is a
 /// deliberate user action and may legitimately exceed [`COMMAND_TIMEOUT`].
 pub fn wait_viewport_export(
@@ -380,7 +380,7 @@ mod tests {
     }
 
     #[test]
-    fn android_viewport_stays_bottom_aligned_when_another_client_is_taller() {
+    fn mobile_viewport_stays_bottom_aligned_when_another_client_is_taller() {
         let dimensions = RenderableDimensions {
             cols: 101,
             viewport_rows: 33,
@@ -390,20 +390,20 @@ mod tests {
             ..RenderableDimensions::default()
         };
 
-        let live = android_viewport(&dimensions, 17, None);
+        let live = mobile_viewport(&dimensions, 17, None);
         assert_eq!(live.live_top, 84);
         assert_eq!(live.top, 84);
         assert_eq!(live.rows, 17);
         assert_eq!(live.max_offset, 104);
 
-        let history = android_viewport(&dimensions, 17, Some(72));
+        let history = mobile_viewport(&dimensions, 17, Some(72));
         assert_eq!(history.live_top, 84);
         assert_eq!(history.top, 72);
 
-        let clamped_old = android_viewport(&dimensions, 17, Some(isize::MIN));
+        let clamped_old = mobile_viewport(&dimensions, 17, Some(isize::MIN));
         assert_eq!(clamped_old.top, dimensions.scrollback_top);
 
-        let clamped_new = android_viewport(&dimensions, 17, Some(isize::MAX));
+        let clamped_new = mobile_viewport(&dimensions, 17, Some(isize::MAX));
         assert_eq!(clamped_new.top, live.live_top);
     }
 
@@ -413,7 +413,7 @@ mod tests {
         let (runtime_tx, runtime_rx) = mpsc::channel();
         let (event_tx, event_rx) = mpsc::channel();
         let prompt_bridge = Arc::new(MuxPromptBridge::new(event_tx.clone()));
-        let session = AndroidMuxSession {
+        let session = MobileMuxSession {
             generation,
             runtime_tx,
             event_tx,
@@ -439,7 +439,7 @@ mod tests {
 
     #[test]
     fn prompt_bridge_roundtrips_host_verify_and_auth() {
-        use wezterm_client::{AndroidSshAuthPrompt, AndroidSshPromptHandler};
+        use wezterm_client::{MobileSshAuthPrompt, MobileSshPromptHandler};
 
         let (event_tx, event_rx) = mpsc::channel();
         let bridge = Arc::new(MuxPromptBridge::new(event_tx));
@@ -462,7 +462,7 @@ mod tests {
             b2.authenticate(
                 "alice".to_string(),
                 "enter pw".to_string(),
-                vec![AndroidSshAuthPrompt {
+                vec![MobileSshAuthPrompt {
                     prompt: "Password: ".to_string(),
                     echo: false,
                 }],

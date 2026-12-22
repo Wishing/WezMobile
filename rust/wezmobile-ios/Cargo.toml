@@ -1,0 +1,20 @@
+[package]
+name = "wezmobile-ios"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "wezmobile_ios"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+log = "0.4"
+wezmobile-core = { path = "../wezmobile-core" }
+wezmobile-runtime = { path = "../wezmobile-runtime" }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+wezmobile-render = { path = "../wezmobile-render", features = ["metal"] }
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+wezmobile-render = { path = "../wezmobile-render" }

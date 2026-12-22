@@ -26,7 +26,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSshStart(
         let port = u16::try_from(port).context("SSH port is outside 1..=65535")?;
 
         let endpoint = SshEndpoint::new(host, user, port)?;
-        let mut config = AndroidSshConfig::new(endpoint, app_files_dir)?;
+        let mut config = MobileSshConfig::new(endpoint, app_files_dir)?;
         std::fs::create_dir_all(config.ssh_dir().join("identities"))
             .context("create app-private SSH directory")?;
         if !identity_file.is_empty() {
@@ -117,7 +117,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSshPtyReady
 ) -> jboolean {
     init_logging();
     match ssh_session_slot().lock() {
-        Ok(slot) if slot.as_ref().is_some_and(AndroidSshSession::pty_is_ready) => JNI_TRUE,
+        Ok(slot) if slot.as_ref().is_some_and(MobileSshSession::pty_is_ready) => JNI_TRUE,
         _ => JNI_FALSE,
     }
 }
@@ -223,7 +223,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSshPendingE
     let value = ssh_session_slot()
         .lock()
         .ok()
-        .and_then(|slot| slot.as_ref().and_then(AndroidSshSession::pending_event))
+        .and_then(|slot| slot.as_ref().and_then(MobileSshSession::pending_event))
         .and_then(|event| match serialize_client_event(&event) {
             Ok(value) => Some(value),
             Err(error) => {
@@ -354,7 +354,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxStart(
             .as_ref()
             .map_err(|error| anyhow!("{error}"))?;
         #[cfg(target_os = "android")]
-        if !dirs_next::set_android_home_dir(private_home) {
+        if !dirs_next::set_mobile_home_dir(private_home) {
             bail!("Android private home was already initialized to a different directory");
         }
         let identity = (!identity_file.is_empty()).then(|| PathBuf::from(identity_file));
@@ -367,7 +367,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxStart(
             &remote_wezterm_path,
         )?;
         let session =
-            AndroidMuxSession::start(endpoint, current_mux_size()?, preferred_remote_tab_id)?;
+            MobileMuxSession::start(endpoint, current_mux_size()?, preferred_remote_tab_id)?;
 
         reset_view_interaction();
         MUX_READY.store(false, Ordering::SeqCst);
@@ -459,7 +459,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxPollEven
             let slot = mux_session_slot()
                 .lock()
                 .map_err(|_| anyhow!("SSHMUX session lock is poisoned"))?;
-            slot.as_ref().and_then(AndroidMuxSession::try_next_event)
+            slot.as_ref().and_then(MobileMuxSession::try_next_event)
         };
         if let Some(event) = event {
             match event {
@@ -512,7 +512,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxPendingE
             let slot = mux_session_slot()
                 .lock()
                 .map_err(|_| anyhow!("SSHMUX session lock is poisoned"))?;
-            slot.as_ref().and_then(AndroidMuxSession::pending_event)
+            slot.as_ref().and_then(MobileMuxSession::pending_event)
         };
         match event {
             Some(event) => serialize_mux_event(&event).map(Some),
@@ -602,7 +602,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxCurrentT
 
 pub(crate) fn with_mux_session(
     operation: &str,
-    callback: impl FnOnce(&AndroidMuxSession) -> Result<()>,
+    callback: impl FnOnce(&MobileMuxSession) -> Result<()>,
 ) -> Result<()> {
     let slot = mux_session_slot()
         .lock()
@@ -656,7 +656,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxSpawnTab
     _class: JClass<'_>,
 ) -> jstring {
     ffi_error_string(&mut env, "nativeMuxSpawnTab", || {
-        with_mux_session("spawn remote tab", AndroidMuxSession::spawn_tab)?;
+        with_mux_session("spawn remote tab", MobileMuxSession::spawn_tab)?;
         reset_view_interaction();
         Ok(())
     })

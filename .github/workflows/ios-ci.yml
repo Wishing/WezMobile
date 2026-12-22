@@ -1,0 +1,50 @@
+name: Build WezMobile iOS (Skeleton)
+
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - 'rust/**'
+      - '.github/workflows/ios-ci.yml'
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    env:
+      CARGO_NET_RETRY: 5
+      CARGO_HTTP_TIMEOUT: 120
+      CARGO_HTTP_LOW_SPEED_LIMIT: 0
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build Rust iOS XCFramework
+        run: bash ios/Scripts/build-rust-ios.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec ios/project.yml --project ios
+
+      - name: Build iOS app (unsigned)
+        run: |
+          xcodebuild build \
+            -project ios/WezMobile.xcodeproj \
+            -scheme WezMobile \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO

@@ -3,18 +3,23 @@ members = [
     "wezmobile-core",
     "wezmobile-font",
     "wezmobile-mux",
+    "wezmobile-render",
+    "wezmobile-runtime",
     "wezmobile-android",
+    "wezmobile-ios",
     "wezmobile-ssh",
 ]
-exclude = ["vendor/wezterm-client-android"]
+exclude = ["vendor/wezterm-client-mobile", "vendor/wezterm-config-mobile"]
 resolver = "2"
 
 [patch."https://github.com/wezterm/wezterm.git"]
-wezterm-ssh = { path = "vendor/wezterm-ssh-android" }
-wezterm-client = { path = "vendor/wezterm-client-android" }
+config = { path = "vendor/wezterm-config-mobile" }
+wezterm-ssh = { path = "vendor/wezterm-ssh-mobile" }
+wezterm-client = { path = "vendor/wezterm-client-mobile" }
 
 [patch.crates-io]
-dirs-next = { path = "vendor/dirs-next-android" }
+dirs-next = { path = "vendor/dirs-next-mobile" }
+termios = { path = "vendor/termios-mobile" }
 
 [profile.android-dev]
 inherits = "release"

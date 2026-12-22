@@ -101,9 +101,8 @@ flowchart LR
 
 ## Releases & Roadmap
 
-### Current Release: `v0.4.8`
-- **Instant Interaction-Triggered Reflow**: When sharing an SSHMUX pane with desktop WezTerm, simply scrolling, tapping, or typing on mobile immediately re-syncs the terminal back to portrait width — no app switching or manual zoom required.
-- **Dedicated AI Agent Input-Box Selection & Paste**: Long-pressing a multi-line AI Agent input box now automatically selects the entire prompt (excluding borders and prompt symbols) with a focused **Copy / Paste** bar; single-tapping anywhere cleanly dismisses the empty-input **Paste** bar and opens the keyboard.
+### Current Release: `v0.4.9`
+- **Accurate Viewport Sizing & Bottom Alignment**: Fixed an issue where the bottom AI Agent input box and status bar could be clipped below the screen after a scroll-triggered resize; tapping **↓ Bottom** now reliably snaps back to the live bottom row.
 
 ### Upcoming
 - **iOS Client**: Native Swift / SwiftUI + Metal shell powered by the same shared Rust core (`wezmobile-*`).

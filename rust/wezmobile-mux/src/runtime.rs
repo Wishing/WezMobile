@@ -568,7 +568,7 @@ impl RuntimeState {
             return Ok(None);
         };
         let dimensions = pane.get_dimensions();
-        let viewport = android_viewport(&dimensions, self.size.rows, pinned_top);
+        let viewport = mobile_viewport(&dimensions, self.size.rows, pinned_top);
         let range = viewport.top..viewport.top + viewport.rows as isize;
         // This call drives ClientRenderable's adaptive remote poll.
         let _ = pane.get_changed_since(range.clone(), SEQ_ZERO);
@@ -643,7 +643,7 @@ impl RuntimeState {
         };
         let dimensions = pane.get_dimensions();
         let rows = self.size.rows.max(1);
-        let viewport = android_viewport(&dimensions, rows, pinned_top);
+        let viewport = mobile_viewport(&dimensions, rows, pinned_top);
         let live_cursor = pane.get_cursor_position();
         let cursor_phys_row = live_cursor
             .y
