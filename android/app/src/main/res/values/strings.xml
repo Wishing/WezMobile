@@ -10,6 +10,9 @@
     <string name="history_live_bottom">Returned to bottom</string>
 
     <string name="selection_copy">Copy</string>
+    <string name="selection_copy_raw">Copy raw</string>
+    <string name="selection_expand_link">Select link</string>
+    <string name="selection_link_selected">Selected full link/path.</string>
     <string name="selection_paste">Paste</string>
     <string name="selection_select_all">Select visible screen</string>
     <string name="selection_cancel">Cancel</string>
@@ -175,6 +178,16 @@
     <string name="update_install_permission_title">Allow app installs</string>
     <string name="update_install_permission_message">Enable \"Install unknown apps\" for WezMobile in system settings, then tap Update again to install.</string>
     <string name="update_open_settings">Open settings</string>
+    <string name="settings_keepalive_title">Background Keep-Alive</string>
+    <string name="settings_keepalive_summary">Prevent Android Doze mode and OEM battery killers from dropping SSH / SSHMUX connections while switching apps or locking the screen.</string>
+    <string name="settings_keepalive_status_unrestricted">Battery optimization disabled (Recommended)</string>
+    <string name="settings_keepalive_status_restricted">Restricted — connections may drop in the background</string>
+    <string name="settings_keepalive_enable_action">Allow unrestricted background</string>
+    <string name="settings_keepalive_manage_action">Manage battery settings</string>
+    <string name="keepalive_prompt_title">Keep sessions alive in background?</string>
+    <string name="keepalive_prompt_message">To prevent Android from suspending your terminal when switching to other apps or locking the screen, allow WezMobile to bypass battery optimizations.</string>
+    <string name="keepalive_prompt_enable">Allow</string>
+    <string name="keepalive_prompt_later">Not now</string>
     <string name="settings_updates_title">App updates</string>
     <string name="settings_updates_ready_badge">Ready to install</string>
     <string name="settings_updates_idle_summary">Auto-checks daily via GitHub Releases with SHA-256 verification.</string>

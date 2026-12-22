@@ -74,8 +74,14 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSurfaceCrea
         let ptr =
             NonNull::new(ptr).ok_or_else(|| anyhow!("ANativeWindow_fromSurface returned null"))?;
         let mux_ready = MUX_READY.load(Ordering::SeqCst);
-        let mut renderer = Renderer::new(ptr, width, height, density_dpi, &terminal)?;
-        if !mux_ready {
+        let cached_mux_frame = if mux_ready {
+            LAST_MUX_FRAME.with(|frame| frame.borrow().clone())
+        } else {
+            None
+        };
+        let initial_terminal = cached_mux_frame.as_ref().unwrap_or(&terminal);
+        let mut renderer = Renderer::new(ptr, width, height, density_dpi, initial_terminal)?;
+        if !mux_ready || cached_mux_frame.is_some() {
             renderer.render()?;
         }
         RENDERER.with(|slot| {
@@ -90,7 +96,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSurfaceCrea
                 .with(|interaction| interaction.borrow_mut().observe_snapshot(&terminal));
         }
         LAST_VIEW_SNAPSHOT.with(|last| {
-            last.borrow_mut().replace(terminal.clone());
+            last.borrow_mut().replace(initial_terminal.clone());
         });
         // LAST_MUX_SNAPSHOT describes what was presented to the old Surface,
         // not to this new Vulkan swapchain. Force one fresh remote snapshot so
@@ -133,10 +139,18 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSurfaceChan
                 .ok_or_else(|| anyhow!("renderer has no attached Surface"))?;
             let width = width.max(1) as u32;
             let height = height.max(1) as u32;
-            let terminal = terminal_snapshot_for_surface(width, height, renderer.density_dpi);
+            let mux_ready = MUX_READY.load(Ordering::SeqCst);
+            let cached_mux_frame = if mux_ready {
+                LAST_MUX_FRAME.with(|frame| frame.borrow().clone())
+            } else {
+                None
+            };
+            let terminal = cached_mux_frame
+                .clone()
+                .unwrap_or_else(|| terminal_snapshot_for_surface(width, height, renderer.density_dpi));
             let selection = VIEW_INTERACTION.with(|interaction| interaction.borrow().selection);
             renderer.resize(width, height, &terminal, selection)?;
-            if !MUX_READY.load(Ordering::SeqCst) {
+            if !mux_ready {
                 // See nativeSurfaceCreated: never let the local placeholder
                 // snapshot clear the SSHMUX history anchor.
                 VIEW_INTERACTION
@@ -145,7 +159,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSurfaceChan
             LAST_VIEW_SNAPSHOT.with(|last| {
                 last.borrow_mut().replace(terminal);
             });
-            if !MUX_READY.load(Ordering::SeqCst) {
+            if !mux_ready || cached_mux_frame.is_some() {
                 renderer.render()
             } else {
                 Ok(())
@@ -340,6 +354,87 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSelectionTe
         .ok()
         .flatten();
     return_java_string(&mut env, value)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSelectionRawText(
+    mut env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jstring {
+    init_logging();
+    let value = catch_unwind(AssertUnwindSafe(selected_terminal_raw_text))
+        .ok()
+        .flatten();
+    return_java_string(&mut env, value)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSelectionUpdateHandle(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    is_start: jboolean,
+    x: jfloat,
+    y: jfloat,
+) -> jint {
+    init_logging();
+    let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<i32> {
+        let Some(point) = clamped_point_from_surface_pixels(x, y) else {
+            return Ok(0);
+        };
+        update_selection_handle(is_start != JNI_FALSE, point)
+    }));
+    match outcome {
+        Ok(Ok(code)) => code,
+        _ => 0,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSelectionBounds(
+    env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jni::sys::jfloatArray {
+    init_logging();
+    let Some(bounds) = catch_unwind(AssertUnwindSafe(selection_bounds_px))
+        .ok()
+        .flatten()
+    else {
+        return std::ptr::null_mut();
+    };
+    let Ok(array) = env.new_float_array(6) else {
+        return std::ptr::null_mut();
+    };
+    if env.set_float_array_region(&array, 0, &bounds).is_err() {
+        return std::ptr::null_mut();
+    }
+    array.into_raw()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSelectionDetectLink(
+    mut env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jstring {
+    init_logging();
+    let value = catch_unwind(AssertUnwindSafe(|| {
+        detect_link_at_selection().map(|(_, _, _, _, link)| link)
+    }))
+    .ok()
+    .flatten();
+    return_java_string(&mut env, value)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSelectionExpandToLink(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jboolean {
+    init_logging();
+    let ok = catch_unwind(AssertUnwindSafe(|| {
+        expand_selection_to_link().unwrap_or(false)
+    }))
+    .unwrap_or(false);
+    if ok { JNI_TRUE } else { JNI_FALSE }
 }
 
 #[unsafe(no_mangle)]

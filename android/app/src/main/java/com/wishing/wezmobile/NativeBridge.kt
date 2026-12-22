@@ -59,6 +59,25 @@ internal object NativeBridge {
     @JvmStatic
     external fun nativeSelectionText(): String?
 
+    @JvmStatic
+    external fun nativeSelectionRawText(): String?
+
+    /** Returns 0 = no selection, 1 = updated, 2 = updated and handles flipped. */
+    @JvmStatic
+    external fun nativeSelectionUpdateHandle(isStart: Boolean, x: Float, y: Float): Int
+
+    /** Returns `[startX, startTopY, startBottomY, endX, endTopY, endBottomY]` in px. */
+    @JvmStatic
+    external fun nativeSelectionBounds(): FloatArray?
+
+    /** Returns a detected cross-line URL/path at the selection start, or null. */
+    @JvmStatic
+    external fun nativeSelectionDetectLink(): String?
+
+    /** Expands the active selection to the detected URL/path. */
+    @JvmStatic
+    external fun nativeSelectionExpandToLink(): Boolean
+
     /**
      * UI thread only. Captures the current viewport anchor and either queues
      * the SSHMUX export (returns `{"pending":true}`) or exports the local SSH
@@ -194,4 +213,8 @@ internal object NativeBridge {
     /** Safe: drops only the Android mirror and preserves remote panes. */
     @JvmStatic
     external fun nativeMuxDetach(): String?
+
+    /** Sends a lightweight SSHMUX Ping RPC to verify the remote session is alive. */
+    @JvmStatic
+    external fun nativeMuxPing(): Boolean
 }

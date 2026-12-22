@@ -118,13 +118,12 @@ impl AndroidSshConfig {
         map.insert("wezterm_ssh_dir".into(), ssh_dir);
         map.insert("wezterm_ssh_process_config".into(), "false".into());
         map.insert("proxycommand".into(), "none".into());
-        map.insert("serveraliveinterval".into(), "15".into());
+        map.insert("serveraliveinterval".into(), "10".into());
         map.insert("forwardagent".into(), "no".into());
         map.insert("identitiesonly".into(), "yes".into());
         map.insert("identityagent".into(), disabled_agent);
         map.insert("userknownhostsfile".into(), known_hosts);
         map.insert("globalknownhostsfile".into(), disabled_global_hosts);
-        map.insert("serveraliveinterval".into(), "30".into());
 
         if let Some(identity) = &self.identity_file {
             map.insert("identityfile".into(), path_text(identity)?);
@@ -651,7 +650,7 @@ mod tests {
         let map = config.to_config_map().unwrap();
 
         assert_eq!(map.len(), 14);
-        assert_eq!(map["serveraliveinterval"], "15");
+        assert_eq!(map["serveraliveinterval"], "10");
         assert_eq!(map["hostname"], "test.example");
         assert_eq!(map["user"], "robot");
         assert_eq!(map["port"], "2222");
@@ -673,7 +672,6 @@ mod tests {
             map["globalknownhostsfile"],
             "/data/user/0/app/files/ssh/global_known_hosts.disabled"
         );
-        assert_eq!(map["serveraliveinterval"], "30");
         assert!(!map.contains_key("identityfile"));
         assert!(!map.contains_key("password"));
     }

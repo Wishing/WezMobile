@@ -85,7 +85,7 @@ flowchart LR
 
 ## Quick Start (2 Minutes to Windows)
 
-1. **Install the APK**: Download `WezMobile-v0.4.5-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`; iOS coming soon).
+1. **Install the APK**: Download `WezMobile-v0.4.6-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`; iOS coming soon).
 2. **Prepare the host**: Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed on your Windows, Linux, or macOS machine.
 3. **Add your SSH private key**: Open **Connect → Paste / Import key** (or **Settings → SSH Private Keys**).
 4. **Remote WezTerm path** *(do not double-escape `\\` or wrap in quotes)*:
@@ -101,9 +101,10 @@ flowchart LR
 
 ## Releases & Roadmap
 
-### Current Release: `v0.4.5`
-- **Multi-Version In-App Changelog**: Upgrading across multiple versions now aggregates every skipped release's notes in reverse chronological order and automatically displays only your active app language (English or Chinese).
-- **Cleaner SSH Key Management**: Auto-generated `.pub` sidecars are now hidden from the SSH key list and cleaned up automatically when replacing or deleting keys; newly imported keys in the Connect dialog are remembered immediately even if you cancel before connecting.
+### Current Release: `v0.4.6`
+- **Smart Copy & Control-Character Sanitization**: Copying now automatically strips hidden terminal control characters (zero-width marks, Kitty placeholders, C0/C1, non-breaking spaces) and intelligently unwraps portrait soft-wrapped prose, URLs, and TUI borders into clean, readable text — with a dedicated **Copy raw** option when you need exact code/diff indentation.
+- **Draggable Selection Handles & Cross-Line Link Detection**: Added Obsidian Cyan start/end teardrop handles with edge auto-scrolling for multi-screen selection, plus a dynamic **Select link** shortcut that automatically expands to full multi-line wrapped URLs and file paths.
+- **Stronger Background Keep-Alive & Instant Resume**: Added one-tap unrestricted battery optimization settings, active background SSHMUX heartbeat, and zero-flash instant frame restoration when switching back from other apps or unlocking the screen.
 
 ### Upcoming
 - **iOS Client**: Native Swift / SwiftUI + Metal shell powered by the same shared Rust core (`wezmobile-*`).

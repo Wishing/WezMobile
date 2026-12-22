@@ -38,6 +38,7 @@ pub(crate) enum RuntimeCommand {
     SpawnTab(Sender<Result<(), String>>),
     CloseActiveTab(Sender<Result<(), String>>),
     Detach(Sender<Result<(), String>>),
+    Ping(Sender<Result<(), String>>),
     FetchViewportText(
         Option<isize>,
         Sender<Result<Option<String>, String>>,
@@ -322,6 +323,30 @@ impl RuntimeState {
                     let _ = self.event_tx.send(MuxEvent::Detached);
                 }
                 let _ = reply.send(result);
+            }
+            RuntimeCommand::Ping(reply) => {
+                if let Err(error) = self.ensure_attached() {
+                    let _ = reply.send(Err(display_error(error)));
+                    return;
+                }
+                let client =
+                    match ClientDomain::get_client_inner_for_domain(self.domain.domain_id()) {
+                        Ok(client) => client,
+                        Err(error) => {
+                            let _ = reply.send(Err(display_error(error)));
+                            return;
+                        }
+                    };
+                promise::spawn::spawn(async move {
+                    let outcome = client
+                        .client
+                        .ping()
+                        .await
+                        .map(|_| ())
+                        .map_err(|error| format!("{error:#}"));
+                    let _ = reply.send(outcome);
+                })
+                .detach();
             }
         }
     }

@@ -14,6 +14,9 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 
 /**
  * Lightweight silent foreground service that keeps active SSH / SSHMUX
@@ -22,6 +25,7 @@ import androidx.core.content.ContextCompat
 class TerminalSessionService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var pingScheduler: ScheduledExecutorService? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -51,6 +55,9 @@ class TerminalSessionService : Service() {
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
@@ -61,12 +68,39 @@ class TerminalSessionService : Service() {
         }
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, foregroundType)
         acquireKeepAliveLocks()
-        return START_NOT_STICKY
+        startKeepAliveTicker()
+        return START_STICKY
     }
 
     override fun onDestroy() {
+        stopKeepAliveTicker()
         releaseKeepAliveLocks()
         super.onDestroy()
+    }
+
+    private fun startKeepAliveTicker() {
+        if (pingScheduler != null) return
+        val scheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "wezmobile-keepalive-ping").apply { isDaemon = true }
+        }
+        scheduler.scheduleWithFixedDelay(
+            {
+                runCatching {
+                    if (NativeBridge.nativeMuxReady()) {
+                        NativeBridge.nativeMuxPing()
+                    }
+                }
+            },
+            KEEPALIVE_PING_INTERVAL_SEC,
+            KEEPALIVE_PING_INTERVAL_SEC,
+            TimeUnit.SECONDS,
+        )
+        pingScheduler = scheduler
+    }
+
+    private fun stopKeepAliveTicker() {
+        runCatching { pingScheduler?.shutdownNow() }
+        pingScheduler = null
     }
 
     private fun acquireKeepAliveLocks() {
@@ -134,6 +168,7 @@ class TerminalSessionService : Service() {
         private const val CHANNEL_ID = "wezmobile_session_keepalive"
         private const val NOTIFICATION_ID = 1001
         private const val EXTRA_STATUS = "status_text"
+        private const val KEEPALIVE_PING_INTERVAL_SEC = 15L
 
         fun startOrUpdate(context: Context, statusText: String) {
             val intent = Intent(context, TerminalSessionService::class.java).apply {

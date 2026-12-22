@@ -30,6 +30,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
     var onSurfaceGeometryChanged: (() -> Unit)? = null
     var onTerminalTapped: (() -> Unit)? = null
     var onSelectionStarted: (() -> Unit)? = null
+    var onSelectionChanged: (() -> Unit)? = null
     var onSelectionExitRequested: (() -> Unit)? = null
     var onViewportOffsetChanged: ((Int) -> Unit)? = null
     var onImeTextCommitted: ((String) -> Unit)? = null
@@ -323,6 +324,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
             selectionX = event.x.coerceIn(0f, width.toFloat().coerceAtLeast(1f) - 1f)
             selectionY = event.y.coerceIn(0f, height.toFloat().coerceAtLeast(1f) - 1f)
             NativeBridge.nativeSelectionUpdate(selectionX, selectionY)
+            onSelectionChanged?.invoke()
         }
         if (event.actionMasked == MotionEvent.ACTION_UP ||
             event.actionMasked == MotionEvent.ACTION_CANCEL
@@ -477,6 +479,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
         if (!selectionActive) return
         selectionActive = false
         NativeBridge.nativeSelectionClear()
+        onSelectionChanged?.invoke()
     }
 
     fun selectAllVisible(): Boolean =
@@ -485,10 +488,24 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
                 selectionActive = true
                 selectionX = width / 2f
                 selectionY = height / 2f
+                onSelectionChanged?.invoke()
             }
         }
 
+    fun scrollByRowsForSelection(deltaRows: Int) {
+        dispatchScrollRows(deltaRows)
+    }
+
     fun selectionContentRect(outRect: Rect) {
+        val bounds = NativeBridge.nativeSelectionBounds()
+        if (bounds != null && bounds.size == 6) {
+            val left = minOf(bounds[0], bounds[3]).toInt().coerceIn(0, width.coerceAtLeast(1) - 1)
+            val top = minOf(bounds[1], bounds[4]).toInt().coerceIn(0, height.coerceAtLeast(1) - 1)
+            val right = maxOf(bounds[0], bounds[3]).toInt().coerceIn(left + 1, width.coerceAtLeast(1))
+            val bottom = maxOf(bounds[2], bounds[5]).toInt().coerceIn(top + 1, height.coerceAtLeast(1))
+            outRect.set(left, top, right, bottom)
+            return
+        }
         val radius = (32f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
         val centerX = selectionX.toInt().coerceIn(0, width.coerceAtLeast(1) - 1)
         val centerY = selectionY.toInt().coerceIn(0, height.coerceAtLeast(1) - 1)

@@ -146,6 +146,7 @@ pub(crate) fn replace_with_idle_terminal() -> Result<()> {
 
     let (model, snapshot) = idle_terminal(columns, rows, pixel_width, pixel_height, density_dpi);
     TERMINAL.with(|slot| slot.borrow_mut().replace(model));
+    LAST_MUX_FRAME.with(|frame| frame.borrow_mut().take());
     reset_view_interaction();
     render_terminal_snapshot(&snapshot)
 }
@@ -280,6 +281,7 @@ pub(crate) fn pump_mux_terminal() -> Result<bool> {
             true
         }
     });
+    LAST_MUX_FRAME.with(|frame| frame.borrow_mut().replace(snapshot.terminal.clone()));
     if changed {
         render_terminal_snapshot(&snapshot.terminal)?;
         Ok(true)
@@ -538,10 +540,96 @@ pub(crate) fn selected_terminal_text() -> Option<String> {
     let selection = VIEW_INTERACTION.with(|interaction| interaction.borrow().selection)?;
     let (start, end) = selection.range();
     LAST_VIEW_SNAPSHOT.with(|last| {
+        last.borrow().as_ref().map(|snapshot| {
+            snapshot.selected_text_with_mode(
+                start.row,
+                start.column,
+                end.row,
+                end.column,
+                CopyMode::Smart,
+            )
+        })
+    })
+}
+
+pub(crate) fn selected_terminal_raw_text() -> Option<String> {
+    let selection = VIEW_INTERACTION.with(|interaction| interaction.borrow().selection)?;
+    let (start, end) = selection.range();
+    LAST_VIEW_SNAPSHOT.with(|last| {
+        last.borrow().as_ref().map(|snapshot| {
+            snapshot.selected_text_with_mode(
+                start.row,
+                start.column,
+                end.row,
+                end.column,
+                CopyMode::Raw,
+            )
+        })
+    })
+}
+
+pub(crate) fn update_selection_handle(is_start: bool, point: CellPoint) -> Result<i32> {
+    let result = VIEW_INTERACTION.with(|interaction| {
+        let mut interaction = interaction.borrow_mut();
+        let Some(selection) = interaction.selection.as_mut() else {
+            return 0;
+        };
+        if selection.update_handle(is_start, point) {
+            2
+        } else {
+            1
+        }
+    });
+    if result > 0 {
+        redraw_last_view()?;
+    }
+    Ok(result)
+}
+
+pub(crate) fn selection_bounds_px() -> Option<[f32; 6]> {
+    let selection = VIEW_INTERACTION.with(|interaction| interaction.borrow().selection)?;
+    let (start, end) = selection.range();
+    let (cell_w, cell_h) = RENDERER.with(|slot| {
+        slot.borrow().as_ref().map(|r| {
+            let cs = cell_size(r.density_dpi);
+            (cs[0].max(1.0), cs[1].max(1.0))
+        })
+    })?;
+    let y_shift = LAST_IME_Y_SHIFT_PX.get();
+    let start_x = start.column as f32 * cell_w;
+    let start_top = start.row as f32 * cell_h - y_shift;
+    let start_bottom = start_top + cell_h;
+    let end_x = (end.column + 1) as f32 * cell_w;
+    let end_top = end.row as f32 * cell_h - y_shift;
+    let end_bottom = end_top + cell_h;
+    Some([start_x, start_top, start_bottom, end_x, end_top, end_bottom])
+}
+
+pub(crate) fn detect_link_at_selection() -> Option<(usize, usize, usize, usize, String)> {
+    let selection = VIEW_INTERACTION.with(|interaction| interaction.borrow().selection)?;
+    let (start, _) = selection.range();
+    LAST_VIEW_SNAPSHOT.with(|last| {
         last.borrow()
             .as_ref()
-            .map(|snapshot| snapshot.selected_text(start.row, start.column, end.row, end.column))
+            .and_then(|snapshot| snapshot.detect_link_at(start.row, start.column))
     })
+}
+
+pub(crate) fn expand_selection_to_link() -> Result<bool> {
+    let Some((sr, sc, er, ec, _)) = detect_link_at_selection() else {
+        return Ok(false);
+    };
+    let start = CellPoint { row: sr, column: sc };
+    let end = CellPoint { row: er, column: ec };
+    VIEW_INTERACTION.with(|interaction| {
+        interaction.borrow_mut().selection = Some(CellSelection {
+            anchor_start: start,
+            anchor_end: end,
+            focus: end,
+        });
+    });
+    redraw_last_view()?;
+    Ok(true)
 }
 
 pub(crate) fn clear_cell_selection() -> Result<()> {

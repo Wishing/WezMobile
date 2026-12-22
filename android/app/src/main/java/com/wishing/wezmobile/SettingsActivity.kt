@@ -35,6 +35,8 @@ class SettingsActivity : AppCompatActivity() {
     private var updateBadgeText: MaterialTextView? = null
     private var updateStatusText: MaterialTextView? = null
     private var installUpdateButton: MaterialButton? = null
+    private var keepAliveStatusText: MaterialTextView? = null
+    private var keepAliveActionButton: MaterialButton? = null
 
     private val importKeyLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -213,6 +215,7 @@ class SettingsActivity : AppCompatActivity() {
         addLanguageSection(content)
         addTerminalZoomSection(content)
         addSshKeysSection(content)
+        addKeepAliveSection(content)
         addUpdatesSection(content)
         addDeveloperSection(content)
 
@@ -573,6 +576,85 @@ class SettingsActivity : AppCompatActivity() {
 
     }
 
+    private fun addKeepAliveSection(content: LinearLayout) {
+        content.addView(
+            sectionTitle(R.string.settings_keepalive_title).apply {
+                setPadding(0, dp(22), 0, dp(10))
+            },
+        )
+        val card = MaterialCardView(this).also {
+            TerminalTheme.styleObsidianCard(this, it)
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            addView(
+                MaterialTextView(this@SettingsActivity).apply {
+                    setText(R.string.settings_keepalive_summary)
+                    textSize = 13f
+                    setTextColor(TerminalTheme.INK_MUTED)
+                    setPadding(0, 0, 0, dp(8))
+                },
+            )
+            keepAliveStatusText = MaterialTextView(this@SettingsActivity).apply {
+                textSize = 12.5f
+                typeface = android.graphics.Typeface.create(
+                    android.graphics.Typeface.MONOSPACE,
+                    android.graphics.Typeface.BOLD,
+                )
+                setPadding(0, 0, 0, dp(10))
+            }
+            addView(keepAliveStatusText)
+            keepAliveActionButton = MaterialButton(
+                this@SettingsActivity,
+                null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle,
+            ).apply {
+                isAllCaps = false
+                setOnClickListener {
+                    BatteryOptimizationHelper.requestIgnoreBatteryOptimizations(this@SettingsActivity)
+                }
+            }
+            addView(
+                keepAliveActionButton,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+        card.addView(body)
+        content.addView(
+            card,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        refreshKeepAliveStatus()
+    }
+
+    private fun refreshKeepAliveStatus() {
+        val unrestricted = BatteryOptimizationHelper.isIgnoringBatteryOptimizations(this)
+        keepAliveStatusText?.apply {
+            setText(
+                if (unrestricted) {
+                    R.string.settings_keepalive_status_unrestricted
+                } else {
+                    R.string.settings_keepalive_status_restricted
+                },
+            )
+            setTextColor(if (unrestricted) TerminalTheme.CYAN else TerminalTheme.CRIMSON)
+        }
+        keepAliveActionButton?.setText(
+            if (unrestricted) {
+                R.string.settings_keepalive_manage_action
+            } else {
+                R.string.settings_keepalive_enable_action
+            },
+        )
+    }
+
     private fun addUpdatesSection(content: LinearLayout) {
         content.addView(
             sectionTitle(R.string.settings_updates_title).apply {
@@ -736,6 +818,7 @@ class SettingsActivity : AppCompatActivity() {
         super.onResume()
         if (::languageButton.isInitialized) updateLanguageButton()
         AppUpdater.resumePendingInstall(this)
+        refreshKeepAliveStatus()
         refreshUpdateStatus()
     }
 

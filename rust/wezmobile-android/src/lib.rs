@@ -21,7 +21,8 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, LazyLock, Mutex, Once, OnceLock};
 use std::time::{Duration, Instant};
 use wezmobile_core::{
-    android_key_bytes, idle_cat_ansi, TerminalModel, TerminalSnapshot, UPSTREAM_WEZTERM_REVISION,
+    android_key_bytes, idle_cat_ansi, CopyMode, TerminalModel, TerminalSnapshot,
+    UPSTREAM_WEZTERM_REVISION,
 };
 use wezmobile_font::{
     AlphaAtlas, FontSet, UPSTREAM_WEZTERM_REVISION as FONT_UPSTREAM_WEZTERM_REVISION,
@@ -53,6 +54,7 @@ thread_local! {
     // networking gate will move this behind the client/session thread.
     pub(crate) static TERMINAL: RefCell<Option<TerminalModel>> = const { RefCell::new(None) };
     pub(crate) static LAST_MUX_SNAPSHOT: RefCell<Option<TerminalSnapshot>> = const { RefCell::new(None) };
+    pub(crate) static LAST_MUX_FRAME: RefCell<Option<TerminalSnapshot>> = const { RefCell::new(None) };
     pub(crate) static LAST_VIEW_SNAPSHOT: RefCell<Option<TerminalSnapshot>> = const { RefCell::new(None) };
     pub(crate) static LAST_IME_Y_SHIFT_PX: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
     /// Content signature of the image pixels in the last rendered snapshot.

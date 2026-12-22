@@ -9,6 +9,9 @@
     <string name="history_live_bottom">已返回终端底部</string>
 
     <string name="selection_copy">复制</string>
+    <string name="selection_copy_raw">原样复制</string>
+    <string name="selection_expand_link">选整条链接</string>
+    <string name="selection_link_selected">已选中整条链接/路径。</string>
     <string name="selection_paste">粘贴</string>
     <string name="selection_select_all">全选当前屏</string>
     <string name="selection_cancel">取消</string>
@@ -169,6 +172,16 @@
     <string name="update_install_permission_title">需要开启安装权限</string>
     <string name="update_install_permission_message">请在系统设置中允许 WezMobile 安装未知应用，开启后返回即可继续安装。</string>
     <string name="update_open_settings">前往设置</string>
+    <string name="settings_keepalive_title">后台强力保活</string>
+    <string name="settings_keepalive_summary">关闭电池优化限制，防止切到微信/抖音或锁屏时被系统 Doze 机制挂起导致 SSH / SSHMUX 断连与页面重刷。</string>
+    <string name="settings_keepalive_status_unrestricted">已忽略电池优化（推荐）</string>
+    <string name="settings_keepalive_status_restricted">当前受限 — 切后台或锁屏可能断开连接</string>
+    <string name="settings_keepalive_enable_action">开启无限制后台运行</string>
+    <string name="settings_keepalive_manage_action">管理电池设置</string>
+    <string name="keepalive_prompt_title">开启后台无限制保活？</string>
+    <string name="keepalive_prompt_message">为防止切换到其他应用或锁屏时被系统冻结终端连接，建议允许 WezMobile 忽略电池优化。</string>
+    <string name="keepalive_prompt_enable">立即开启</string>
+    <string name="keepalive_prompt_later">稍后</string>
     <string name="settings_updates_title">软件更新</string>
     <string name="settings_updates_ready_badge">待安装</string>
     <string name="settings_updates_idle_summary">每日静默检查 GitHub Releases，支持 SHA-256 校验。</string>

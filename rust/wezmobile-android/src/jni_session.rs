@@ -691,6 +691,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxDetach(
             .take();
         MUX_READY.store(false, Ordering::SeqCst);
         LAST_MUX_SNAPSHOT.with(|last| last.borrow_mut().take());
+        LAST_MUX_FRAME.with(|frame| frame.borrow_mut().take());
         let detach_result = if let Some(session) = session {
             let result = session.detach();
             drop(session);
@@ -703,5 +704,27 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxDetach(
         log::info!("safely detached Android SSHMUX client; remote panes were not killed");
         Ok(())
     })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxPing(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jboolean {
+    init_logging();
+    let alive = catch_unwind(AssertUnwindSafe(|| {
+        if !MUX_READY.load(Ordering::SeqCst) {
+            return false;
+        }
+        let Ok(guard) = mux_session_slot().lock() else {
+            return false;
+        };
+        let Some(session) = guard.as_ref() else {
+            return false;
+        };
+        session.ping().is_ok()
+    }))
+    .unwrap_or(false);
+    if alive { JNI_TRUE } else { JNI_FALSE }
 }
 

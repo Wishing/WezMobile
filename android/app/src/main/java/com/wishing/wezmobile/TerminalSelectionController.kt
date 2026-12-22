@@ -28,36 +28,66 @@ import kotlin.concurrent.thread
 internal class TerminalSelectionController(
     private val activity: AppCompatActivity,
     private val terminalSurface: TerminalSurfaceView,
+    private val selectionOverlay: SelectionOverlayView,
     private val mainHandler: Handler,
     private val onStatusMessage: (String) -> Unit,
 ) {
     private var actionMode: ActionMode? = null
     private var pendingViewportSaveAfterPermission = false
 
+    init {
+        selectionOverlay.onEdgeScroll = { deltaRows ->
+            terminalSurface.scrollByRowsForSelection(deltaRows)
+        }
+        selectionOverlay.onSelectionGeometryChanged = {
+            actionMode?.invalidateContentRect()
+            actionMode?.invalidate()
+        }
+    }
+
     private val selectionCallback = object : ActionMode.Callback2() {
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
             menu.add(0, ACTION_COPY, 0, R.string.selection_copy)
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            menu.add(0, ACTION_PASTE, 1, R.string.selection_paste)
-                .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            menu.add(0, ACTION_SELECT_ALL, 2, R.string.selection_select_all)
+            menu.add(0, ACTION_COPY_RAW, 1, R.string.selection_copy_raw)
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-            menu.add(0, ACTION_SAVE, 3, R.string.selection_save)
+            menu.add(0, ACTION_EXPAND_LINK, 2, R.string.selection_expand_link)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+            menu.add(0, ACTION_PASTE, 3, R.string.selection_paste)
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            menu.add(0, ACTION_CANCEL, 4, R.string.selection_cancel)
+            menu.add(0, ACTION_SELECT_ALL, 4, R.string.selection_select_all)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+            menu.add(0, ACTION_SAVE, 5, R.string.selection_save)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+            menu.add(0, ACTION_CANCEL, 6, R.string.selection_cancel)
                 .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
             return true
         }
 
         override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
             menu.findItem(ACTION_PASTE)?.isEnabled = clipboardText() != null
+            menu.findItem(ACTION_EXPAND_LINK)?.isVisible =
+                NativeBridge.nativeSelectionDetectLink() != null
             return true
         }
 
         override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean =
             when (item.itemId) {
                 ACTION_COPY -> {
-                    copyTerminalSelection()
+                    copyTerminalSelection(raw = false)
+                    true
+                }
+                ACTION_COPY_RAW -> {
+                    copyTerminalSelection(raw = true)
+                    true
+                }
+                ACTION_EXPAND_LINK -> {
+                    if (NativeBridge.nativeSelectionExpandToLink()) {
+                        selectionOverlay.refreshBounds()
+                        mode.invalidateContentRect()
+                        mode.invalidate()
+                        onStatusMessage(activity.getString(R.string.selection_link_selected))
+                    }
                     true
                 }
                 ACTION_PASTE -> {
@@ -65,7 +95,10 @@ internal class TerminalSelectionController(
                     true
                 }
                 ACTION_SELECT_ALL -> {
-                    if (terminalSurface.selectAllVisible()) mode.invalidateContentRect()
+                    if (terminalSurface.selectAllVisible()) {
+                        selectionOverlay.refreshBounds()
+                        mode.invalidateContentRect()
+                    }
                     true
                 }
                 ACTION_SAVE -> {
@@ -81,6 +114,7 @@ internal class TerminalSelectionController(
 
         override fun onDestroyActionMode(mode: ActionMode) {
             if (actionMode === mode) actionMode = null
+            selectionOverlay.hideOverlay()
             terminalSurface.clearSelectionMode()
         }
 
@@ -100,13 +134,23 @@ internal class TerminalSelectionController(
             ActionMode.TYPE_FLOATING,
         )
         if (actionMode == null) {
+            selectionOverlay.hideOverlay()
             terminalSurface.clearSelectionMode()
         } else {
+            selectionOverlay.refreshBounds()
             onStatusMessage(activity.getString(R.string.selection_mode_active))
         }
     }
 
+    fun refreshOverlay() {
+        if (actionMode != null) {
+            selectionOverlay.refreshBounds()
+            actionMode?.invalidateContentRect()
+        }
+    }
+
     fun finishSelection() {
+        selectionOverlay.hideOverlay()
         val activeMode = actionMode
         if (activeMode == null) {
             terminalSurface.clearSelectionMode()
@@ -161,8 +205,12 @@ internal class TerminalSelectionController(
         null
     }
 
-    private fun copyTerminalSelection() {
-        val selected = NativeBridge.nativeSelectionText()
+    private fun copyTerminalSelection(raw: Boolean) {
+        val selected = if (raw) {
+            NativeBridge.nativeSelectionRawText()
+        } else {
+            NativeBridge.nativeSelectionText()
+        }
         if (selected.isNullOrEmpty()) {
             onStatusMessage(activity.getString(R.string.selection_empty))
             return
@@ -267,6 +315,8 @@ internal class TerminalSelectionController(
         private const val ACTION_SELECT_ALL = 1_003
         private const val ACTION_CANCEL = 1_004
         private const val ACTION_SAVE = 1_005
+        private const val ACTION_COPY_RAW = 1_006
+        private const val ACTION_EXPAND_LINK = 1_007
         private const val REQUEST_VIEWPORT_SAVE_PERMISSION = 1_101
     }
 }

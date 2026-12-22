@@ -28,6 +28,43 @@ impl CellSelection {
         let (start, end) = self.range();
         point >= start && point <= end
     }
+
+    /// Updates either the start or end handle of the active selection.
+    /// Returns `true` when dragging caused start and end to cross (flip).
+    pub(crate) fn update_handle(&mut self, is_start: bool, point: CellPoint) -> bool {
+        let (mut start, mut end) = self.range();
+        let mut flipped = false;
+        if is_start {
+            start = point;
+            if start > end {
+                std::mem::swap(&mut start, &mut end);
+                flipped = true;
+            }
+        } else {
+            end = point;
+            if end < start {
+                std::mem::swap(&mut start, &mut end);
+                flipped = true;
+            }
+        }
+        self.anchor_start = start;
+        self.anchor_end = end;
+        self.focus = end;
+        flipped
+    }
+
+    /// Shifts selection rows when the viewport scrolls during edge auto-scroll.
+    pub(crate) fn shift_rows(&mut self, delta: isize, max_row: usize) {
+        let shift = |p: CellPoint| CellPoint {
+            row: (p.row as isize)
+                .saturating_add(delta)
+                .clamp(0, max_row as isize) as usize,
+            column: p.column,
+        };
+        self.anchor_start = shift(self.anchor_start);
+        self.anchor_end = shift(self.anchor_end);
+        self.focus = shift(self.focus);
+    }
 }
 
 #[derive(Debug)]

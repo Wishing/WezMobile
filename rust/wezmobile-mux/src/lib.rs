@@ -231,6 +231,21 @@ impl AndroidMuxSession {
         ))?;
         recv_result(rx, "detach")
     }
+
+    /// Sends a lightweight SSHMUX Ping RPC to verify the remote session is alive.
+    pub fn ping(&self) -> anyhow::Result<()> {
+        let (tx, rx) = mpsc::channel();
+        self.runtime_tx.send(RuntimeMessage::Command(
+            self.generation,
+            RuntimeCommand::Ping(tx),
+        ))?;
+        match rx.recv_timeout(Duration::from_secs(4)) {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(error)) => Err(anyhow!(error)),
+            Err(RecvTimeoutError::Timeout) => bail!("SSHMUX ping timed out"),
+            Err(RecvTimeoutError::Disconnected) => bail!("SSHMUX runtime stopped during ping"),
+        }
+    }
 }
 
 impl Drop for AndroidMuxSession {

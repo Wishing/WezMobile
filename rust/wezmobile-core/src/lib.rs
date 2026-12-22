@@ -6,6 +6,10 @@ use wezterm_term::{
     CellAttributes, Intensity, Line, Terminal, TerminalConfiguration, TerminalSize,
 };
 
+mod selection;
+
+pub use selection::{sanitize_terminal_text, CopyMode};
+
 pub const UPSTREAM_WEZTERM_REVISION: &str = "d2f3f05b38f26a872f4b0bfbb3d2eaa7bdfc1b0b";
 
 const IDLE_CAT_ART: &[&str] = &[
@@ -201,95 +205,6 @@ impl TerminalSnapshot {
                 cell.text.chars().next().unwrap_or(' ') as u32;
         }
         codepoints
-    }
-
-    /// Return terminal text for an inclusive, row-major cell selection.
-    /// Wide-cell continuation columns are mapped back to their grapheme, and
-    /// soft-wrapped physical rows are joined without an inserted newline.
-    pub fn selected_text(
-        &self,
-        start_row: usize,
-        start_column: usize,
-        end_row: usize,
-        end_column: usize,
-    ) -> String {
-        if self.rows == 0 || self.columns == 0 {
-            return String::new();
-        }
-        let start = (
-            start_row.min(self.rows - 1),
-            start_column.min(self.columns - 1),
-        );
-        let end = (end_row.min(self.rows - 1), end_column.min(self.columns - 1));
-        let (start, end) = if start <= end {
-            (start, end)
-        } else {
-            (end, start)
-        };
-
-        let mut result = String::new();
-        for row in start.0..=end.0 {
-            let first_column = if row == start.0 { start.1 } else { 0 };
-            let last_column = if row == end.0 {
-                end.1
-            } else {
-                self.columns - 1
-            };
-            let mut row_text = String::new();
-            let mut last_cell_start = None;
-            for column in first_column..=last_column {
-                let cell = self.cells.iter().find(|cell| {
-                    cell.row == row
-                        && column >= cell.column
-                        && column < cell.column.saturating_add(cell.width.max(1))
-                });
-                match cell {
-                    Some(cell) if last_cell_start != Some(cell.column) => {
-                        row_text.push_str(&cell.text);
-                        last_cell_start = Some(cell.column);
-                    }
-                    Some(_) => {}
-                    None => {
-                        row_text.push(' ');
-                        last_cell_start = None;
-                    }
-                }
-            }
-            result.push_str(row_text.trim_end_matches(' '));
-            if row < end.0 && !self.wrapped_rows.get(row).copied().unwrap_or(false) {
-                result.push('\n');
-            }
-        }
-        result
-    }
-
-    /// Expand a touched cell to a whitespace-delimited word on that row.
-    pub fn word_bounds(&self, row: usize, column: usize) -> (usize, usize) {
-        if self.rows == 0 || self.columns == 0 {
-            return (0, 0);
-        }
-        let row = row.min(self.rows - 1);
-        let column = column.min(self.columns - 1);
-        let occupied = |candidate: usize| {
-            self.cells.iter().any(|cell| {
-                cell.row == row
-                    && candidate >= cell.column
-                    && candidate < cell.column.saturating_add(cell.width.max(1))
-                    && !cell.text.chars().all(char::is_whitespace)
-            })
-        };
-        if !occupied(column) {
-            return (column, column);
-        }
-        let mut start = column;
-        while start > 0 && occupied(start - 1) {
-            start -= 1;
-        }
-        let mut end = column;
-        while end + 1 < self.columns && occupied(end + 1) {
-            end += 1;
-        }
-        (start, end)
     }
 }
 

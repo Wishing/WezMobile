@@ -98,6 +98,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var selectionController: TerminalSelectionController
     private lateinit var networkMonitor: NetworkChangeMonitor
     private var pendingNetworkReconnect = false
+    private var muxNetworkProbeInFlight = false
     private val muxReconnect = MuxReconnectController(
         scheduleDelayed = { delayMs, action -> mainHandler.postDelayed(action, delayMs) },
         cancelScheduled = { action -> mainHandler.removeCallbacks(action) },
@@ -239,10 +240,12 @@ class MainActivity : AppCompatActivity() {
             ),
         )
         terminalSurface = TerminalSurfaceView(this)
+        val selectionOverlay = SelectionOverlayView(this)
         authChallenges = AuthChallengeController(this) { message -> statusText.text = message }
         selectionController = TerminalSelectionController(
             activity = this,
             terminalSurface = terminalSurface,
+            selectionOverlay = selectionOverlay,
             mainHandler = mainHandler,
             onStatusMessage = { message -> statusText.text = message },
         )
@@ -252,6 +255,13 @@ class MainActivity : AppCompatActivity() {
         networkMonitor.start()
         terminalContainer.addView(
             terminalSurface,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        terminalContainer.addView(
+            selectionOverlay,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -302,6 +312,7 @@ class MainActivity : AppCompatActivity() {
             terminalKeyboard.readAndConsumeModifiers()
         }
         terminalSurface.onSelectionStarted = { startTerminalSelection() }
+        terminalSurface.onSelectionChanged = { selectionController.refreshOverlay() }
         terminalSurface.onSelectionExitRequested = { finishTerminalSelection() }
         terminalSurface.onViewportOffsetChanged = { offset -> updateViewportStatus(offset) }
 
@@ -1153,10 +1164,33 @@ class MainActivity : AppCompatActivity() {
         if (muxCommandInFlight || muxReconnect.isStarting) return
         pendingNetworkReconnect = false
         if (NativeBridge.nativeMuxHasSession()) {
-            muxReconnect.reset()
-            statusText.text = getString(R.string.mux_reconnect_network_changed)
-            detachMuxSession(clearAutoReconnect = false) {
-                maybeAutoReconnectMux()
+            if (NativeBridge.nativeMuxReady()) {
+                if (muxNetworkProbeInFlight) return
+                muxNetworkProbeInFlight = true
+                Thread(
+                    {
+                        val alive = runCatching { NativeBridge.nativeMuxPing() }.getOrDefault(false)
+                        mainHandler.post {
+                            muxNetworkProbeInFlight = false
+                            if (!alive && activityStarted && muxAutoReconnectEnabled() &&
+                                NativeBridge.nativeMuxHasSession() && !muxCommandInFlight
+                            ) {
+                                muxReconnect.reset()
+                                statusText.text = getString(R.string.mux_reconnect_network_changed)
+                                detachMuxSession(clearAutoReconnect = false) {
+                                    maybeAutoReconnectMux()
+                                }
+                            }
+                        }
+                    },
+                    "wezterm-mux-net-probe",
+                ).start()
+            } else {
+                muxReconnect.reset()
+                statusText.text = getString(R.string.mux_reconnect_network_changed)
+                detachMuxSession(clearAutoReconnect = false) {
+                    maybeAutoReconnectMux()
+                }
             }
         } else if (!NativeBridge.nativeSshHasSession()) {
             muxReconnect.reset()
@@ -1404,6 +1438,17 @@ class MainActivity : AppCompatActivity() {
                 TerminalSessionService.startOrUpdate(this, summary)
                 keepAliveServiceRunning = true
                 lastKeepAliveSummary = summary
+            }
+            if (activityStarted && BatteryOptimizationHelper.shouldPromptOnce(this)) {
+                BatteryOptimizationHelper.markPromptShown(this)
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.keepalive_prompt_title)
+                    .setMessage(R.string.keepalive_prompt_message)
+                    .setNegativeButton(R.string.keepalive_prompt_later, null)
+                    .setPositiveButton(R.string.keepalive_prompt_enable) { _, _ ->
+                        BatteryOptimizationHelper.requestIgnoreBatteryOptimizations(this)
+                    }
+                    .show()
             }
         } else {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
