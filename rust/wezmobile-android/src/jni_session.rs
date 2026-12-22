@@ -9,6 +9,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSshStart(
     port: jint,
     app_files_dir: JString<'_>,
     identity_file: JString<'_>,
+    transport_json: JString<'_>,
 ) -> jstring {
     init_logging();
     let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<()> {
@@ -23,6 +24,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSshStart(
         let user = read_java_string(&mut env, &user)?;
         let app_files_dir = read_java_string(&mut env, &app_files_dir)?;
         let identity_file = read_java_string(&mut env, &identity_file)?;
+        let transport_json = read_java_string(&mut env, &transport_json)?;
         let port = u16::try_from(port).context("SSH port is outside 1..=65535")?;
 
         let endpoint = SshEndpoint::new(host, user, port)?;
@@ -31,6 +33,10 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSshStart(
             .context("create app-private SSH directory")?;
         if !identity_file.is_empty() {
             config = config.with_identity_file(identity_file)?;
+        }
+        let transport = wezmobile_ssh::TransportConfig::from_json(&transport_json)?;
+        if !transport.is_direct() {
+            config = config.with_transport(transport)?;
         }
 
         let mut slot = ssh_session_slot()
@@ -48,10 +54,12 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSshStart(
         }
         reset_view_interaction();
         log::info!(
-            "starting isolated Android SSH session user={} host={} port={} revision={}",
+            "starting isolated Android SSH session user={} host={} port={} proxy={} jump_hops={} revision={}",
             config.endpoint().user(),
             config.endpoint().host(),
             config.endpoint().port(),
+            config.transport().proxy.is_some(),
+            config.transport().jump_hosts.len(),
             SSH_UPSTREAM_WEZTERM_REVISION,
         );
         slot.replace(config.connect()?);
@@ -294,6 +302,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxStart(
     identity_file: JString<'_>,
     remote_wezterm_path: JString<'_>,
     preferred_remote_tab_id: jlong,
+    transport_json: JString<'_>,
 ) -> jstring {
     init_logging();
     let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<()> {
@@ -310,6 +319,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxStart(
         let app_files_dir = read_java_string(&mut env, &app_files_dir)?;
         let identity_file = read_java_string(&mut env, &identity_file)?;
         let remote_wezterm_path = read_java_string(&mut env, &remote_wezterm_path)?;
+        let transport_json = read_java_string(&mut env, &transport_json)?;
         let port = u16::try_from(port).context("SSH port is outside 1..=65535")?;
         let preferred_remote_tab_id = (preferred_remote_tab_id >= 0)
             .then(|| usize::try_from(preferred_remote_tab_id))
@@ -358,7 +368,7 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxStart(
             bail!("Android private home was already initialized to a different directory");
         }
         let identity = (!identity_file.is_empty()).then(|| PathBuf::from(identity_file));
-        let endpoint = MuxEndpoint::new(
+        let mut endpoint = MuxEndpoint::new(
             &host,
             &user,
             port,
@@ -366,6 +376,12 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxStart(
             identity,
             &remote_wezterm_path,
         )?;
+        let transport = wezmobile_mux::TransportConfig::from_json(&transport_json)?;
+        let has_proxy = transport.proxy.is_some();
+        let jump_hops = transport.jump_hosts.len();
+        if !transport.is_direct() {
+            endpoint = endpoint.with_transport(transport)?;
+        }
         let session =
             MobileMuxSession::start(endpoint, current_mux_size()?, preferred_remote_tab_id)?;
 
@@ -376,10 +392,12 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeMuxStart(
             .map_err(|_| anyhow!("SSHMUX session lock is poisoned"))?
             .replace(session);
         log::info!(
-            "starting isolated Android SSHMUX attachment user={} host={} port={} revision={}",
+            "starting isolated Android SSHMUX attachment user={} host={} port={} proxy={} jump_hops={} revision={}",
             user,
             host,
             port,
+            has_proxy,
+            jump_hops,
             MUX_UPSTREAM_WEZTERM_REVISION,
         );
         Ok(())

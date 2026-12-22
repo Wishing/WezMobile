@@ -126,6 +126,7 @@ internal object NativeBridge {
         port: Int,
         appFilesDir: String,
         identityFile: String,
+        transportJson: String,
     ): String?
 
     @JvmStatic
@@ -176,6 +177,7 @@ internal object NativeBridge {
         identityFile: String,
         remoteWeztermPath: String,
         preferredRemoteTabId: Long,
+        transportJson: String,
     ): String?
 
     @JvmStatic

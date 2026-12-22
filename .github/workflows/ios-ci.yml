@@ -2,6 +2,9 @@ name: Build WezMobile iOS (Skeleton)
 
 on:
   push:
+    branches:
+      - 'main'
+      - 'ci/**'
     paths:
       - 'ios/**'
       - 'rust/**'

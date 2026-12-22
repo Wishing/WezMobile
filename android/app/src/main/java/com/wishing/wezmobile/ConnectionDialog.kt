@@ -337,6 +337,14 @@ internal object ConnectionDialog {
             visibility = View.GONE
         }
 
+        val routeSection = RouteSectionView(activity)
+        routeSection.bind(
+            editingProfileId = editingProfileId,
+            proxyId = selectedProfile?.proxyId.orEmpty(),
+            jumpProfileIds = selectedProfile?.jumpProfileIds.orEmpty(),
+            allProfiles = profiles,
+        )
+
         remoteWeztermInput.container.visibility = if (selectedUseMux) View.VISIBLE else View.GONE
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -377,6 +385,13 @@ internal object ConnectionDialog {
                 ).apply { bottomMargin = dp(10) },
             )
             addView(keyPane)
+            addView(
+                routeSection.rootView,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(10) },
+            )
             addView(savedFeedbackText)
         }
 
@@ -424,6 +439,7 @@ internal object ConnectionDialog {
             setFieldError(remoteWeztermInput.errorText, null)
             applyModeUi(profile.useMux)
             refreshKeyDropdown(profile.identityKeyName)
+            routeSection.bind(profile.id, profile.proxyId, profile.jumpProfileIds, profiles)
             savedFeedbackText.visibility = View.GONE
             ProfileStore.setSelectedId(preferences, profile.id)
             updateProfileActionStates()
@@ -442,6 +458,7 @@ internal object ConnectionDialog {
                 remoteWeztermInput.input.setText(defaultRemoteWezterm)
             }
             applyModeUi(true)
+            routeSection.bind(null, "", emptyList(), profiles)
             nameEditText.requestFocus()
             if (showHint) {
                 savedFeedbackText.setTextColor(TerminalTheme.CYAN)
@@ -499,6 +516,40 @@ internal object ConnectionDialog {
                     topLine.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                         marginEnd = dp(8)
                     })
+                    if (profile.proxyId.isNotBlank() || profile.jumpProfileIds.isNotEmpty()) {
+                        val routeTags = mutableListOf<String>()
+                        if (profile.proxyId.isNotBlank()) {
+                            val proxy = ProxyStore.findById(ProxyStore.load(preferences), profile.proxyId)
+                            if (proxy != null) {
+                                routeTags.add(if (proxy.kind == ProxyKind.SOCKS5) "SOCKS5" else "HTTP")
+                            }
+                        }
+                        if (profile.jumpProfileIds.isNotEmpty()) {
+                            routeTags.add(activity.getString(R.string.route_badge_jump, profile.jumpProfileIds.size))
+                        }
+                        if (routeTags.isNotEmpty()) {
+                            val routeBadge = TextView(activity).apply {
+                                text = routeTags.joinToString(" · ")
+                                textSize = 9.5f
+                                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                                setTextColor(TerminalTheme.INK_MUTED)
+                                setPadding(dp(5), dp(1), dp(5), dp(1))
+                                background = TerminalTheme.borderedBoxBackground(
+                                    activity,
+                                    fillColor = TerminalTheme.CANVAS,
+                                    strokeColor = TerminalTheme.BORDER,
+                                    radiusDp = 4f,
+                                )
+                            }
+                            topLine.addView(
+                                routeBadge,
+                                LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ).apply { marginEnd = dp(4) },
+                            )
+                        }
+                    }
                     topLine.addView(badge)
                     val subtitle = TextView(activity).apply {
                         text = "${profile.user}@${profile.host}:${profile.port}"
@@ -544,6 +595,8 @@ internal object ConnectionDialog {
                 rawRemotePath = remoteWeztermInput.input.text.toString(),
                 identityKeyName = selectedKeyName.orEmpty(),
                 useMux = selectedUseMux,
+                proxyId = routeSection.selectedProxyId,
+                jumpProfileIds = routeSection.selectedJumpProfileIds.toList(),
             )
             return when (result) {
                 is ProfileStore.ValidationResult.Invalid -> {
@@ -602,8 +655,12 @@ internal object ConnectionDialog {
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.ssh_key_delete_action) { _, _ ->
                         val deleteResult = ProfileStore.delete(profiles, activeId)
+                        val (cleanedProfiles, _) = ProfileStore.removeJumpReference(
+                            deleteResult.profiles,
+                            activeId,
+                        )
                         profiles.clear()
-                        profiles.addAll(deleteResult.profiles)
+                        profiles.addAll(cleanedProfiles)
                         ProfileStore.persist(preferences, profiles)
                         val next = deleteResult.nextSelected
                         if (next != null) {

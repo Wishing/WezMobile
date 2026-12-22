@@ -129,16 +129,32 @@ impl crate::sessioninner::SessionInner {
     }
 
     #[cfg(feature = "libssh-rs")]
+    #[allow(dead_code)]
     pub fn authenticate_libssh(&mut self, sess: &libssh_rs::Session) -> anyhow::Result<()> {
+        self.authenticate_libssh_labeled(sess, None)
+    }
+
+    #[cfg(feature = "libssh-rs")]
+    pub fn authenticate_libssh_labeled(
+        &mut self,
+        sess: &libssh_rs::Session,
+        context_label: Option<&str>,
+    ) -> anyhow::Result<()> {
         use std::collections::HashMap;
         let tx = self.tx_event.clone();
+        let username_label = sess.get_user_name().unwrap_or_default();
+        let instructions_prefix = context_label
+            .map(|label| format!("[{label}]"))
+            .unwrap_or_default();
+        let cb_username = username_label.clone();
+        let cb_instructions = instructions_prefix.clone();
 
         // Set the callback for pubkey auth
         sess.set_auth_callback(move |prompt, echo, _verify, identity| {
             let (reply, answers) = bounded(1);
             tx.try_send(SessionEvent::Authenticate(AuthenticationEvent {
-                username: "".to_string(),
-                instructions: "".to_string(),
+                username: cb_username.clone(),
+                instructions: cb_instructions.clone(),
                 prompts: vec![AuthenticationPrompt {
                     prompt: match identity {
                         Some(ident) => format!("{} ({}): ", prompt, ident),
@@ -148,11 +164,14 @@ impl crate::sessioninner::SessionInner {
                 }],
                 reply,
             }))
-            .unwrap();
+            .map_err(|err| libssh_rs::Error::fatal(format!("send auth prompt failed: {err}")))?;
 
-            let mut answers = smol::block_on(answers.recv())
-                .context("waiting for authentication answers from user")
-                .unwrap();
+            let mut answers = smol::block_on(answers.recv()).map_err(|err| {
+                libssh_rs::Error::fatal(format!("waiting for authentication answer failed: {err}"))
+            })?;
+            if answers.is_empty() {
+                return Err(libssh_rs::Error::fatal("user cancelled authentication"));
+            }
             Ok(answers.remove(0))
         });
 
@@ -182,12 +201,17 @@ impl crate::sessioninner::SessionInner {
                         AuthStatus::Success => return Ok(()),
                         AuthStatus::Info => {
                             let info = sess.userauth_keyboard_interactive_info()?;
+                            let instructions = match (context_label, info.instruction.is_empty()) {
+                                (Some(label), true) => format!("[{label}]"),
+                                (Some(label), false) => format!("[{label}]\n{}", info.instruction),
+                                (None, _) => info.instruction,
+                            };
 
                             let (reply, answers) = bounded(1);
                             self.tx_event
                                 .try_send(SessionEvent::Authenticate(AuthenticationEvent {
                                     username: sess.get_user_name()?,
-                                    instructions: info.instruction,
+                                    instructions,
                                     prompts: info
                                         .prompts
                                         .into_iter()
@@ -202,6 +226,9 @@ impl crate::sessioninner::SessionInner {
 
                             let answers = smol::block_on(answers.recv())
                                 .context("waiting for authentication answers from user")?;
+                            if answers.is_empty() {
+                                anyhow::bail!("user cancelled authentication");
+                            }
 
                             sess.userauth_keyboard_interactive_set_answers(&answers)?;
 
@@ -222,19 +249,21 @@ impl crate::sessioninner::SessionInner {
                 let (reply, answers) = bounded(1);
                 self.tx_event
                     .try_send(SessionEvent::Authenticate(AuthenticationEvent {
-                        username: "".to_string(),
-                        instructions: "".to_string(),
+                        username: username_label.clone(),
+                        instructions: instructions_prefix.clone(),
                         prompts: vec![AuthenticationPrompt {
                             prompt: "Password: ".to_string(),
                             echo: false,
                         }],
                         reply,
                     }))
-                    .unwrap();
+                    .context("sending password Authenticate request to user")?;
 
                 let mut answers = smol::block_on(answers.recv())
-                    .context("waiting for authentication answers from user")
-                    .unwrap();
+                    .context("waiting for authentication answers from user")?;
+                if answers.is_empty() {
+                    anyhow::bail!("user cancelled authentication");
+                }
                 let pw = answers.remove(0);
 
                 match sess.userauth_password(None, Some(&pw))? {

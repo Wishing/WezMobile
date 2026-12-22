@@ -713,9 +713,45 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun formatTransportError(error: TransportResolver.ResolveError): String =
+        when (error) {
+            is TransportResolver.ResolveError.MissingProxy ->
+                getString(R.string.transport_error_missing_proxy, error.proxyId)
+            is TransportResolver.ResolveError.MissingJumpProfile ->
+                getString(R.string.transport_error_missing_jump, error.profileId)
+            is TransportResolver.ResolveError.CycleDetected ->
+                getString(R.string.transport_error_cycle, error.profileName)
+            is TransportResolver.ResolveError.TooManyHops ->
+                getString(R.string.transport_error_too_many_hops, error.max, error.actual)
+        }
+
+    private fun resolveTransportForProfile(
+        profile: ConnectionProfile,
+    ): TransportResolver.ResolveResult {
+        val preferences = ProfileStore.preferences(this)
+        return TransportResolver.resolve(
+            target = profile,
+            profiles = ProfileStore.load(preferences),
+            proxies = ProxyStore.load(preferences),
+            resolveIdentityPath = { keyName ->
+                resolveSelectedIdentityPath(keyName.ifBlank { null }, debugIdentityFile())
+            },
+        )
+    }
+
     private fun startConnectionFromProfile(profile: ConnectionProfile): Boolean {
         val useMux = profile.useMux
         if (useMux) disableMuxAutoReconnect()
+        val resolvedTransport = when (val result = resolveTransportForProfile(profile)) {
+            is TransportResolver.ResolveResult.Ok -> result
+            is TransportResolver.ResolveResult.Error -> {
+                statusText.text = getString(
+                    if (useMux) R.string.mux_start_failed else R.string.ssh_start_failed,
+                    formatTransportError(result.error),
+                )
+                return false
+            }
+        }
         val identityPath = resolveSelectedIdentityPath(
             profile.identityKeyName.ifBlank { null },
             debugIdentityFile(),
@@ -729,6 +765,7 @@ class MainActivity : AppCompatActivity() {
                 identityPath,
                 profile.remoteWeztermPath,
                 preferredMuxTabId(),
+                resolvedTransport.transportJson,
             )
         } else {
             NativeBridge.nativeSshStart(
@@ -737,6 +774,7 @@ class MainActivity : AppCompatActivity() {
                 profile.port,
                 filesDir.absolutePath,
                 identityPath,
+                resolvedTransport.transportJson,
             )
         }
         if (error != null) {
@@ -747,7 +785,12 @@ class MainActivity : AppCompatActivity() {
             return false
         }
         val preferences = ProfileStore.preferences(this)
-        ProfileStore.saveLastConnectedEndpoint(preferences, profile, clearAutoReattach = true)
+        ProfileStore.saveLastConnectedEndpoint(
+            preferences = preferences,
+            profile = profile,
+            transportJson = resolvedTransport.transportJson,
+            clearAutoReattach = true,
+        )
         if (!useMux) {
             activeSshSessionLabel = ProfileStore.sshSessionLabel(profile)
         }
@@ -1244,6 +1287,28 @@ class MainActivity : AppCompatActivity() {
             .orEmpty()
             .ifBlank { null }
         val identityPath = resolveSelectedIdentityPath(savedKeyName, debugIdentityFile())
+        val lastProfileId = preferences.getString(ProfileStore.PREFERENCE_LAST_PROFILE_ID, "").orEmpty()
+        val lastProfile = if (lastProfileId.isNotBlank()) {
+            ProfileStore.load(preferences).firstOrNull { it.id == lastProfileId }
+        } else {
+            null
+        }
+        val transportJson = when {
+            lastProfile != null -> when (val result = resolveTransportForProfile(lastProfile)) {
+                is TransportResolver.ResolveResult.Ok -> result.transportJson
+                is TransportResolver.ResolveResult.Error -> {
+                    muxReconnect.markStartFinished()
+                    disableMuxAutoReconnect()
+                    statusText.text = getString(
+                        R.string.mux_start_failed,
+                        formatTransportError(result.error),
+                    )
+                    updateConnectionControls()
+                    return
+                }
+            }
+            else -> preferences.getString(ProfileStore.PREFERENCE_LAST_TRANSPORT_JSON, "").orEmpty()
+        }
         val error = try {
             NativeBridge.nativeMuxStart(
                 host,
@@ -1253,6 +1318,7 @@ class MainActivity : AppCompatActivity() {
                 identityPath,
                 remoteWeztermPath,
                 preferredMuxTabId(),
+                transportJson,
             )
         } catch (failure: Throwable) {
             failure.message ?: failure.javaClass.simpleName

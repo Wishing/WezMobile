@@ -4219,6 +4219,8 @@ dependencies = [
  "passfd",
  "portable-pty",
  "regex",
+ "serde",
+ "serde_json",
  "sha2",
  "smol",
  "socket2",

@@ -20,8 +20,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wishing.wezmobile
-        MARKETING_VERSION: "0.4.9"
-        CURRENT_PROJECT_VERSION: "409"
+        MARKETING_VERSION: "0.4.10"
+        CURRENT_PROJECT_VERSION: "410"
         TARGETED_DEVICE_FAMILY: "1,2"
         ENABLE_BITCODE: "NO"
         OTHER_LDFLAGS:

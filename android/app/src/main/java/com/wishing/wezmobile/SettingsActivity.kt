@@ -37,6 +37,7 @@ class SettingsActivity : AppCompatActivity() {
     private var installUpdateButton: MaterialButton? = null
     private var keepAliveStatusText: MaterialTextView? = null
     private var keepAliveActionButton: MaterialButton? = null
+    private var proxiesSummaryText: MaterialTextView? = null
 
     private val importKeyLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -215,6 +216,7 @@ class SettingsActivity : AppCompatActivity() {
         addLanguageSection(content)
         addTerminalZoomSection(content)
         addSshKeysSection(content)
+        addProxiesSection(content)
         addKeepAliveSection(content)
         addUpdatesSection(content)
         addDeveloperSection(content)
@@ -814,10 +816,68 @@ class SettingsActivity : AppCompatActivity() {
     }
 
 
+    private fun addProxiesSection(parent: LinearLayout) {
+        parent.addView(sectionTitle(R.string.settings_proxies_section))
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = TerminalTheme.borderedBoxBackground(
+                this@SettingsActivity,
+                fillColor = TerminalTheme.SURFACE,
+                strokeColor = TerminalTheme.BORDER,
+                radiusDp = 12f,
+            )
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val summary = MaterialTextView(this).apply {
+            textSize = 12.5f
+            setTextColor(TerminalTheme.INK_MUTED)
+            setPadding(0, 0, 0, dp(10))
+        }
+        proxiesSummaryText = summary
+        val manageButton = MaterialButton(
+            this,
+            null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle,
+        ).apply {
+            setText(R.string.proxy_manage_action)
+            setOnClickListener {
+                ProxyManageDialog.showListDialog(this@SettingsActivity) {
+                    refreshProxiesStatus()
+                }
+            }
+        }
+        card.addView(summary)
+        card.addView(
+            manageButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        parent.addView(
+            card,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(18) },
+        )
+        refreshProxiesStatus()
+    }
+
+    private fun refreshProxiesStatus() {
+        val count = ProxyStore.load(ProfileStore.preferences(this)).size
+        proxiesSummaryText?.text = if (count == 0) {
+            getString(R.string.settings_proxies_summary_empty)
+        } else {
+            getString(R.string.settings_proxies_summary_count, count)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (::languageButton.isInitialized) updateLanguageButton()
         AppUpdater.resumePendingInstall(this)
+        refreshProxiesStatus()
         refreshKeepAliveStatus()
         refreshUpdateStatus()
     }

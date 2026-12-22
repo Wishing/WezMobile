@@ -178,8 +178,11 @@ impl SessionInner {
             }
         }
         sess.set_option(libssh_rs::SshOption::Hostname(hostname.clone()))?;
-        sess.set_option(libssh_rs::SshOption::User(Some(user)))?;
+        sess.set_option(libssh_rs::SshOption::User(Some(user.clone())))?;
         sess.set_option(libssh_rs::SshOption::Port(port))?;
+        sess.set_option(libssh_rs::SshOption::Timeout(
+            crate::transport::proxy::DEFAULT_CONNECT_TIMEOUT,
+        ))?;
         if let Some(ssh_dir) = self.config.get("wezterm_ssh_dir") {
             sess.set_option(libssh_rs::SshOption::SshDir(Some(ssh_dir.clone())))?;
         }
@@ -231,7 +234,19 @@ impl SessionInner {
             sess.set_option(libssh_rs::SshOption::HostKeys(host_key.to_string()))?;
         }
 
-        let (sock, _child) = self.connect_to_host(&hostname, port, verbose)?;
+        let transport_spec = crate::transport::TransportSpec::from_config(&self.config)?;
+        let target_label = transport_spec
+            .as_ref()
+            .filter(|spec| !spec.jump_hosts.is_empty())
+            .map(|_| format!("Target · {user}@{hostname}:{port}"));
+        let (sock, _transport_guard, _child) = if let Some(spec) = transport_spec.as_ref() {
+            let (sock, guard) =
+                crate::transport::establish_transport(self, spec, &hostname, port)?;
+            (sock, Some(guard), None)
+        } else {
+            let (sock, child) = self.connect_to_host(&hostname, port, verbose)?;
+            (sock, None, child)
+        };
         let raw = {
             #[cfg(unix)]
             {
@@ -255,8 +270,8 @@ impl SessionInner {
             .try_send(SessionEvent::Banner(Some(banner)))
             .context("notifying user of banner")?;
 
-        self.host_verification_libssh(&sess, &hostname, port)?;
-        self.authenticate_libssh(&sess)?;
+        self.host_verification_libssh_labeled(&sess, &hostname, port, target_label.as_deref())?;
+        self.authenticate_libssh_labeled(&sess, target_label.as_deref())?;
 
         if let Ok(banner) = sess.get_issue_banner() {
             self.tx_event

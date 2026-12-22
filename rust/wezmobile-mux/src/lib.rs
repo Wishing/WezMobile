@@ -21,6 +21,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use termwiz::surface::SEQ_ZERO;
 use wezmobile_core::{snapshot_row_cells, CellStyleSnapshot, TerminalSnapshot};
+pub use wezmobile_ssh::{
+    JumpHostConfig, ProxyConfig, ProxyKind, TransportConfig, MAX_JUMP_HOPS,
+    TRANSPORT_CONFIG_OPTION_KEY,
+};
 use wezmobile_ssh::{MobileSshConfig, SshEndpoint};
 use wezterm_client::domain::{ClientDomain, ClientDomainConfig};
 use wezterm_client::pane::ClientPane;
@@ -312,14 +316,21 @@ mod tests {
 
     #[test]
     fn endpoint_keeps_android_ssh_isolation_options() {
+        let app_dir = if cfg!(windows) {
+            r"C:\wezmobile_test\files"
+        } else {
+            "/data/user/0/example/files"
+        };
+        let identity = PathBuf::from(app_dir)
+            .join("ssh")
+            .join("identities")
+            .join("debug");
         let endpoint = MuxEndpoint::new(
             "host.example",
             "user",
             2222,
-            "/data/user/0/example/files",
-            Some(PathBuf::from(
-                "/data/user/0/example/files/ssh/identities/debug",
-            )),
+            app_dir,
+            Some(identity),
             "/opt/wezterm/bin/wezterm",
         )
         .unwrap();
@@ -335,7 +346,52 @@ mod tests {
     }
 
     #[test]
+    fn endpoint_with_transport_serializes_option_into_domain() {
+        let app_dir = if cfg!(windows) {
+            r"C:\wezmobile_test\files"
+        } else {
+            "/data/user/0/example/files"
+        };
+        let transport = TransportConfig {
+            proxy: Some(ProxyConfig {
+                kind: ProxyKind::Socks5,
+                host: "127.0.0.1".into(),
+                port: 7890,
+                username: None,
+                password: None,
+            }),
+            jump_hosts: vec![JumpHostConfig {
+                label: Some("bastion".into()),
+                host: "bastion.example".into(),
+                user: "ops".into(),
+                port: 22,
+                identity_file: None,
+            }],
+        };
+        let endpoint = MuxEndpoint::new(
+            "target.internal",
+            "dev",
+            22,
+            app_dir,
+            None,
+            "wezterm",
+        )
+        .unwrap()
+        .with_transport(transport.clone())
+        .unwrap();
+        let domain = endpoint.to_domain().unwrap();
+        let decoded =
+            TransportConfig::from_json(&domain.ssh_option[TRANSPORT_CONFIG_OPTION_KEY]).unwrap();
+        assert_eq!(decoded, transport);
+    }
+
+    #[test]
     fn endpoint_accepts_windows_and_spaced_wezterm_paths() {
+        let app_dir = if cfg!(windows) {
+            r"C:\wezmobile_test\files"
+        } else {
+            "/data/user/0/example/files"
+        };
         for path in [
             r"C:\Users\Administrator\scoop\apps\wezterm\current\wezterm.exe",
             r"C:\Program Files\WezTerm\wezterm.exe",
@@ -346,7 +402,7 @@ mod tests {
                     "host.example",
                     "user",
                     22,
-                    "/data/user/0/example/files",
+                    app_dir,
                     None,
                     path,
                 )

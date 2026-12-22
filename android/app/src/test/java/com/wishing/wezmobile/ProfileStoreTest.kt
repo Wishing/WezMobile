@@ -140,4 +140,38 @@ class ProfileStoreTest {
         val named = migrated.copy(name = "Workbox")
         assertEquals("Workbox", ProfileStore.sshSessionLabel(named))
     }
+
+    @Test
+    fun clearProxyAndRemoveJumpReferencesUpdateOnlyMatches() {
+        val p1 = ConnectionProfile(
+            id = "1",
+            name = "A",
+            host = "h1",
+            user = "u1",
+            port = 22,
+            remoteWeztermPath = "wezterm",
+            proxyId = "px-1",
+            jumpProfileIds = listOf("j1", "j2"),
+        )
+        val p2 = ConnectionProfile(
+            id = "2",
+            name = "B",
+            host = "h2",
+            user = "u2",
+            port = 22,
+            remoteWeztermPath = "wezterm",
+            proxyId = "px-2",
+            jumpProfileIds = listOf("j2"),
+        )
+
+        val (afterProxy, proxyChanged) = ProfileStore.clearProxyReference(listOf(p1, p2), "px-1")
+        assertTrue(proxyChanged)
+        assertEquals("", afterProxy[0].proxyId)
+        assertEquals("px-2", afterProxy[1].proxyId)
+
+        val (afterJump, jumpChanged) = ProfileStore.removeJumpReference(afterProxy, "j1")
+        assertTrue(jumpChanged)
+        assertEquals(listOf("j2"), afterJump[0].jumpProfileIds)
+        assertEquals(listOf("j2"), afterJump[1].jumpProfileIds)
+    }
 }

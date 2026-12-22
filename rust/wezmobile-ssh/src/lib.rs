@@ -2,152 +2,25 @@ use serde::Serialize;
 use smol::channel::{Receiver, TryRecvError as SmolTryRecvError};
 use std::collections::VecDeque;
 use std::io::{Read, Write};
-use std::net::IpAddr;
-use std::path::{Component, Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver as ThreadReceiver, TryRecvError as ThreadTryRecvError};
 use wezterm_ssh::{
-    AuthenticationEvent, Child, ConfigMap, HostVerificationEvent, MasterPty, Session, SessionEvent,
+    AuthenticationEvent, Child, HostVerificationEvent, MasterPty, Session, SessionEvent,
     SshChildProcess, SshPty,
 };
 
 pub use wezterm_ssh::PtySize;
 
+mod config;
+mod transport;
+
+pub use config::{ConfigError, MobileSshConfig, SshEndpoint};
+pub use transport::{
+    JumpHostConfig, ProxyConfig, ProxyKind, TransportConfig, MAX_JUMP_HOPS,
+    TRANSPORT_CONFIG_OPTION_KEY,
+};
+
 pub const WEZTERM_REVISION: &str = "d2f3f05b38f26a872f4b0bfbb3d2eaa7bdfc1b0b";
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SshEndpoint {
-    host: String,
-    user: String,
-    port: u16,
-}
-
-impl SshEndpoint {
-    pub fn new(
-        host: impl Into<String>,
-        user: impl Into<String>,
-        port: u16,
-    ) -> Result<Self, ConfigError> {
-        let host = host.into();
-        let user = user.into();
-        validate_host(&host)?;
-        validate_user(&user)?;
-        if port == 0 {
-            return Err(ConfigError::InvalidPort);
-        }
-        Ok(Self { host, user, port })
-    }
-
-    pub fn host(&self) -> &str {
-        &self.host
-    }
-
-    pub fn user(&self) -> &str {
-        &self.user
-    }
-
-    pub fn port(&self) -> u16 {
-        self.port
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MobileSshConfig {
-    endpoint: SshEndpoint,
-    ssh_dir: PathBuf,
-    identity_file: Option<PathBuf>,
-}
-
-impl MobileSshConfig {
-    /// Builds a connection description rooted below Android's app-private
-    /// `filesDir`. No default desktop SSH config or credential path is used.
-    pub fn new(
-        endpoint: SshEndpoint,
-        app_files_dir: impl Into<PathBuf>,
-    ) -> Result<Self, ConfigError> {
-        let app_files_dir = app_files_dir.into();
-        validate_absolute_normal_path(&app_files_dir)
-            .map_err(|_| ConfigError::InvalidAppFilesDirectory(app_files_dir.clone()))?;
-        if app_files_dir.parent().is_none() {
-            return Err(ConfigError::InvalidAppFilesDirectory(app_files_dir));
-        }
-
-        Ok(Self {
-            endpoint,
-            ssh_dir: app_files_dir.join("ssh"),
-            identity_file: None,
-        })
-    }
-
-    /// Selects a key that has already been imported into this app's private
-    /// `filesDir/ssh/` tree. Symlink/canonical-path checks belong to the future
-    /// Android importer, immediately before it writes the key.
-    pub fn with_identity_file(mut self, path: impl Into<PathBuf>) -> Result<Self, ConfigError> {
-        let path = path.into();
-        validate_absolute_normal_path(&path)
-            .map_err(|_| ConfigError::IdentityOutsidePrivateStorage(path.clone()))?;
-        if !path.starts_with(&self.ssh_dir) || path == self.ssh_dir {
-            return Err(ConfigError::IdentityOutsidePrivateStorage(path));
-        }
-        self.identity_file = Some(path);
-        Ok(self)
-    }
-
-    pub fn endpoint(&self) -> &SshEndpoint {
-        &self.endpoint
-    }
-
-    pub fn ssh_dir(&self) -> &Path {
-        &self.ssh_dir
-    }
-
-    pub fn known_hosts_file(&self) -> PathBuf {
-        self.ssh_dir.join("known_hosts")
-    }
-
-    pub fn to_config_map(&self) -> Result<ConfigMap, ConfigError> {
-        let ssh_dir = path_text(&self.ssh_dir)?;
-        let known_hosts = path_text(&self.known_hosts_file())?;
-        let disabled_global_hosts = path_text(&self.ssh_dir.join("global_known_hosts.disabled"))?;
-        let disabled_agent = path_text(&self.ssh_dir.join("agent.disabled"))?;
-
-        let mut map = ConfigMap::new();
-        map.insert("hostname".into(), self.endpoint.host.clone());
-        map.insert("user".into(), self.endpoint.user.clone());
-        map.insert("port".into(), self.endpoint.port.to_string());
-        map.insert("wezterm_ssh_backend".into(), "libssh".into());
-        map.insert("wezterm_ssh_dir".into(), ssh_dir);
-        map.insert("wezterm_ssh_process_config".into(), "false".into());
-        map.insert("proxycommand".into(), "none".into());
-        map.insert("serveraliveinterval".into(), "10".into());
-        map.insert("forwardagent".into(), "no".into());
-        map.insert("identitiesonly".into(), "yes".into());
-        map.insert("identityagent".into(), disabled_agent);
-        map.insert("userknownhostsfile".into(), known_hosts);
-        map.insert("globalknownhostsfile".into(), disabled_global_hosts);
-
-        if let Some(identity) = &self.identity_file {
-            map.insert("identityfile".into(), path_text(identity)?);
-        }
-        Ok(map)
-    }
-
-    pub fn connect(&self) -> Result<MobileSshSession, SessionControlError> {
-        let config = self.to_config_map()?;
-        let (session, events) = Session::connect(config)
-            .map_err(|error| SessionControlError::Start(error.to_string()))?;
-        Ok(MobileSshSession {
-            session,
-            events,
-            pending_host_verification: None,
-            pending_authentication: None,
-            authenticated: false,
-            pty_open: None,
-            pty: None,
-            pending_output: VecDeque::new(),
-            pty_notice: None,
-        })
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AuthenticationPrompt {
@@ -222,7 +95,7 @@ struct ActivePty {
 }
 
 /// Owns the transport thread and protocol session independently from any
-/// Android `Surface`. UI code polls events and answers challenges explicitly.
+/// UI surface. UI code polls events and answers challenges explicitly.
 pub struct MobileSshSession {
     session: Session,
     events: Receiver<SessionEvent>,
@@ -236,6 +109,20 @@ pub struct MobileSshSession {
 }
 
 impl MobileSshSession {
+    pub(crate) fn new(session: Session, events: Receiver<SessionEvent>) -> Self {
+        Self {
+            session,
+            events,
+            pending_host_verification: None,
+            pending_authentication: None,
+            authenticated: false,
+            pty_open: None,
+            pty: None,
+            pending_output: VecDeque::new(),
+            pty_notice: None,
+        }
+    }
+
     pub fn session(&self) -> Session {
         self.session.clone()
     }
@@ -301,7 +188,7 @@ impl MobileSshSession {
         }))
     }
 
-    /// Opens a single remote shell without blocking Android's UI thread.
+    /// Opens a single remote shell without blocking the UI thread.
     pub fn open_pty(&mut self, size: PtySize) -> Result<(), SessionControlError> {
         if !self.authenticated {
             return Err(SessionControlError::NotAuthenticated);
@@ -477,9 +364,7 @@ impl MobileSshSession {
         }
     }
 
-    /// Returns a copy of the currently unanswered challenge. This lets a
-    /// recreated Android Activity restore the dialog without restarting the
-    /// network session.
+    /// Returns a copy of the currently unanswered challenge.
     pub fn pending_event(&self) -> Option<ClientEvent> {
         self.pending_host_verification
             .as_ref()
@@ -525,24 +410,6 @@ impl MobileSshSession {
     }
 }
 
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
-pub enum ConfigError {
-    #[error("SSH host must be an IP address or an ASCII DNS name")]
-    InvalidHost,
-    #[error("SSH username must be non-empty and contain no whitespace or control characters")]
-    InvalidUser,
-    #[error("SSH port must be in 1..=65535")]
-    InvalidPort,
-    #[error("App files directory must be an absolute normalized non-root path: {0:?}")]
-    InvalidAppFilesDirectory(PathBuf),
-    #[error(
-        "identity must be an absolute normalized path below the app-private SSH directory: {0:?}"
-    )]
-    IdentityOutsidePrivateStorage(PathBuf),
-    #[error("SSH path is not valid UTF-8: {0:?}")]
-    NonUtf8Path(PathBuf),
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum SessionControlError {
     #[error(transparent)]
@@ -571,150 +438,9 @@ pub enum SessionControlError {
     Reply(String),
 }
 
-fn validate_host(host: &str) -> Result<(), ConfigError> {
-    if host.parse::<IpAddr>().is_ok() {
-        return Ok(());
-    }
-    if host.is_empty() || host.len() > 253 || !host.is_ascii() {
-        return Err(ConfigError::InvalidHost);
-    }
-    let valid = host.split('.').all(|label| {
-        !label.is_empty()
-            && label.len() <= 63
-            && !label.starts_with('-')
-            && !label.ends_with('-')
-            && label
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-    });
-    valid.then_some(()).ok_or(ConfigError::InvalidHost)
-}
-
-fn validate_user(user: &str) -> Result<(), ConfigError> {
-    if user.is_empty() || user.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
-        Err(ConfigError::InvalidUser)
-    } else {
-        Ok(())
-    }
-}
-
-fn validate_absolute_normal_path(path: &Path) -> Result<(), ()> {
-    if !path.is_absolute()
-        || path
-            .components()
-            .any(|component| matches!(component, Component::ParentDir | Component::CurDir))
-    {
-        Err(())
-    } else {
-        Ok(())
-    }
-}
-
-fn path_text(path: &Path) -> Result<String, ConfigError> {
-    path.to_str()
-        .map(ToOwned::to_owned)
-        .ok_or_else(|| ConfigError::NonUtf8Path(path.to_path_buf()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn endpoint() -> SshEndpoint {
-        SshEndpoint::new("test.example", "robot", 2222).unwrap()
-    }
-
-    #[test]
-    fn validates_endpoint_without_reinterpreting_ipv6() {
-        assert_eq!(
-            SshEndpoint::new("2001:db8::5", "user", 22).unwrap().host(),
-            "2001:db8::5"
-        );
-        assert!(matches!(
-            SshEndpoint::new("bad host", "user", 22),
-            Err(ConfigError::InvalidHost)
-        ));
-        assert!(matches!(
-            SshEndpoint::new("host", "bad user", 22),
-            Err(ConfigError::InvalidUser)
-        ));
-        assert!(matches!(
-            SshEndpoint::new("host", "user", 0),
-            Err(ConfigError::InvalidPort)
-        ));
-    }
-
-    #[test]
-    fn produces_isolated_password_capable_config_without_default_identity() {
-        let config = MobileSshConfig::new(endpoint(), "/data/user/0/app/files").unwrap();
-        let map = config.to_config_map().unwrap();
-
-        assert_eq!(map.len(), 14);
-        assert_eq!(map["serveraliveinterval"], "10");
-        assert_eq!(map["hostname"], "test.example");
-        assert_eq!(map["user"], "robot");
-        assert_eq!(map["port"], "2222");
-        assert_eq!(map["wezterm_ssh_backend"], "libssh");
-        assert_eq!(map["wezterm_ssh_process_config"], "false");
-        assert_eq!(map["wezterm_ssh_dir"], "/data/user/0/app/files/ssh");
-        assert_eq!(map["proxycommand"], "none");
-        assert_eq!(map["forwardagent"], "no");
-        assert_eq!(map["identitiesonly"], "yes");
-        assert_eq!(
-            map["identityagent"],
-            "/data/user/0/app/files/ssh/agent.disabled"
-        );
-        assert_eq!(
-            map["userknownhostsfile"],
-            "/data/user/0/app/files/ssh/known_hosts"
-        );
-        assert_eq!(
-            map["globalknownhostsfile"],
-            "/data/user/0/app/files/ssh/global_known_hosts.disabled"
-        );
-        assert!(!map.contains_key("identityfile"));
-        assert!(!map.contains_key("password"));
-    }
-
-    #[test]
-    fn accepts_only_an_imported_private_identity_path() {
-        let config = MobileSshConfig::new(endpoint(), "/data/user/0/app/files")
-            .unwrap()
-            .with_identity_file("/data/user/0/app/files/ssh/identities/id_ed25519")
-            .unwrap();
-        assert_eq!(
-            config.to_config_map().unwrap()["identityfile"],
-            "/data/user/0/app/files/ssh/identities/id_ed25519"
-        );
-
-        let outside = MobileSshConfig::new(endpoint(), "/data/user/0/app/files")
-            .unwrap()
-            .with_identity_file("/sdcard/Download/id_ed25519");
-        assert!(matches!(
-            outside,
-            Err(ConfigError::IdentityOutsidePrivateStorage(_))
-        ));
-
-        let traversal = MobileSshConfig::new(endpoint(), "/data/user/0/app/files")
-            .unwrap()
-            .with_identity_file("/data/user/0/app/files/ssh/../leak");
-        assert!(matches!(
-            traversal,
-            Err(ConfigError::IdentityOutsidePrivateStorage(_))
-        ));
-    }
-
-    #[test]
-    fn refuses_relative_or_root_storage() {
-        assert!(matches!(
-            MobileSshConfig::new(endpoint(), "relative/files"),
-            Err(ConfigError::InvalidAppFilesDirectory(_))
-        ));
-        assert!(matches!(
-            MobileSshConfig::new(endpoint(), "/"),
-            Err(ConfigError::InvalidAppFilesDirectory(_))
-        ));
-    }
 
     #[test]
     fn client_events_have_a_stable_tagged_json_shape() {

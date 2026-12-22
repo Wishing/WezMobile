@@ -80,6 +80,12 @@ impl MuxEndpoint {
         })
     }
 
+    /// Attaches an optional proxy and multi-hop SSH jump configuration.
+    pub fn with_transport(mut self, transport: TransportConfig) -> anyhow::Result<Self> {
+        self.ssh = self.ssh.with_transport(transport)?;
+        Ok(self)
+    }
+
     pub(crate) fn to_domain(&self) -> anyhow::Result<SshDomain> {
         let ssh_option = self.ssh.to_config_map()?.into_iter().collect();
         Ok(SshDomain {

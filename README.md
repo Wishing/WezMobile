@@ -101,8 +101,9 @@ flowchart LR
 
 ## Releases & Roadmap
 
-### Current Release: `v0.4.9`
-- **Accurate Viewport Sizing & Bottom Alignment**: Fixed an issue where the bottom AI Agent input box and status bar could be clipped below the screen after a scroll-triggered resize; tapping **↓ Bottom** now reliably snaps back to the live bottom row.
+### Current Release: `v0.4.10`
+- **SOCKS5 & HTTP Proxy Support**: Added reusable proxy presets (SOCKS5 with optional authentication and remote DNS resolution, plus HTTP CONNECT with Basic authentication) manageable in Settings or directly from the Connection dialog, working seamlessly across both WezTerm SSHMUX and Plain SSH.
+- **Multi-Hop SSH Jump (Bastion Chains)**: Connect through up to 5 chained bastion hosts by referencing existing host profiles, with automatic cycle detection, outermost-hop proxy inheritance, per-hop host key / auth labels, and full auto-reconnect preservation across network switches.
 
 ### Upcoming
 - **iOS Client**: Native Swift / SwiftUI + Metal shell powered by the same shared Rust core (`wezmobile-*`).

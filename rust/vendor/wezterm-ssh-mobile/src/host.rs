@@ -27,11 +27,23 @@ impl HostVerificationEvent {
 
 impl crate::sessioninner::SessionInner {
     #[cfg(feature = "libssh-rs")]
+    #[allow(dead_code)]
     pub fn host_verification_libssh(
         &mut self,
         sess: &libssh_rs::Session,
         hostname: &str,
         port: u16,
+    ) -> anyhow::Result<()> {
+        self.host_verification_libssh_labeled(sess, hostname, port, None)
+    }
+
+    #[cfg(feature = "libssh-rs")]
+    pub fn host_verification_libssh_labeled(
+        &mut self,
+        sess: &libssh_rs::Session,
+        hostname: &str,
+        port: u16,
+        context_label: Option<&str>,
     ) -> anyhow::Result<()> {
         let key = sess
             .get_server_public_key()?
@@ -41,14 +53,19 @@ impl crate::sessioninner::SessionInner {
             libssh_rs::KnownHosts::Ok => Ok(()),
             libssh_rs::KnownHosts::NotFound | libssh_rs::KnownHosts::Unknown => {
                 let (reply, confirm) = bounded(1);
+                let base_message = format!(
+                    "SSH host {}:{} is not yet trusted.\n\
+                            Fingerprint: {}.\n\
+                            Trust and continue connecting?",
+                    hostname, port, key
+                );
+                let message = match context_label {
+                    Some(label) => format!("[{label}]\n{base_message}"),
+                    None => base_message,
+                };
                 self.tx_event
                     .try_send(SessionEvent::HostVerify(HostVerificationEvent {
-                        message: format!(
-                            "SSH host {}:{} is not yet trusted.\n\
-                                    Fingerprint: {}.\n\
-                                    Trust and continue connecting?",
-                            hostname, port, key
-                        ),
+                        message,
                         reply,
                     }))
                     .context("sending HostVerify request to user")?;
@@ -71,8 +88,12 @@ impl crate::sessioninner::SessionInner {
                     }
                 }
 
+                let remote_address = match context_label {
+                    Some(label) => format!("[{label}] {hostname}:{port}"),
+                    None => format!("{hostname}:{port}"),
+                };
                 let failed = HostVerificationFailed {
-                    remote_address: format!("{hostname}:{port}"),
+                    remote_address,
                     key,
                     file,
                 };
