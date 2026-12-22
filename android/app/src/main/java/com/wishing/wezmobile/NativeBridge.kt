@@ -29,6 +29,10 @@ internal object NativeBridge {
     @JvmStatic
     external fun nativeSyncRemotePtySize(): String?
 
+    /** Sets the soft-keyboard overlay height in pixels without resizing the remote PTY. */
+    @JvmStatic
+    external fun nativeSetImeOverlayInset(insetPx: Int)
+
     /** Positive rows move into older history; returns the clamped offset. */
     @JvmStatic
     external fun nativeScrollByRows(deltaRows: Int): Int

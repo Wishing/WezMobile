@@ -84,24 +84,13 @@ class MainActivity : AppCompatActivity() {
     private var lastSafeTop = 0
     private var lastSafeRight = 0
     private var lastSafeBottom = 0
-    private var lastActiveImeBottom = 0
     private var imeCurrentlyVisible = false
     private var imeWasVisibleBeforeBackground = false
-    private var imeRestoreGraceActive = false
 
     private val syncRemotePtySizeRunnable = Runnable {
-        if (activityStarted && windowHasFocus && rendererReady && !imeRestoreGraceActive) {
+        if (activityStarted && windowHasFocus && rendererReady) {
             NativeBridge.nativeSyncRemotePtySize()
         }
-    }
-
-    private val releaseFrozenImePadding = Runnable {
-        imeRestoreGraceActive = false
-        if (!imeCurrentlyVisible && lastActiveImeBottom > 0) {
-            lastActiveImeBottom = 0
-            applyRootWindowPadding()
-        }
-        scheduleRemotePtyResizeSync()
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -184,6 +173,8 @@ class MainActivity : AppCompatActivity() {
         rootView = root
         val contentColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
         root.addView(
             contentColumn,
@@ -525,19 +516,10 @@ class MainActivity : AppCompatActivity() {
             lastSafeTop = safe.top
             lastSafeRight = safe.right
             lastSafeBottom = safe.bottom
-            val imeBottom = windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            if (imeBottom > 0) {
-                imeCurrentlyVisible = true
-                lastActiveImeBottom = imeBottom
-                imeRestoreGraceActive = false
-                mainHandler.removeCallbacks(releaseFrozenImePadding)
-            } else {
-                imeCurrentlyVisible = false
-                if (activityStarted && windowHasFocus && !imeRestoreGraceActive) {
-                    lastActiveImeBottom = 0
-                }
-            }
             applyRootWindowPadding()
+            val imeBottom = windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            imeCurrentlyVisible = imeBottom > 0
+            applyImeOverlayInset(imeBottom)
             windowInsets
         }
 
@@ -612,26 +594,15 @@ class MainActivity : AppCompatActivity() {
         } else {
             if (imeWasVisibleBeforeBackground) {
                 imeWasVisibleBeforeBackground = false
-                imeRestoreGraceActive = true
                 terminalSurface.post {
                     if (activityStarted && windowHasFocus) {
                         terminalSurface.showSoftInput()
                     }
                 }
-                mainHandler.removeCallbacks(releaseFrozenImePadding)
-                mainHandler.postDelayed(releaseFrozenImePadding, IME_RESTORE_GRACE_MS)
-            } else {
-                imeRestoreGraceActive = false
-                mainHandler.removeCallbacks(releaseFrozenImePadding)
-                if (!imeCurrentlyVisible && lastActiveImeBottom > 0) {
-                    lastActiveImeBottom = 0
-                    applyRootWindowPadding()
-                }
-                if (::rootView.isInitialized) {
-                    WindowInsetsControllerCompat(window, rootView).hide(WindowInsetsCompat.Type.ime())
-                }
-                scheduleRemotePtyResizeSync()
+            } else if (::rootView.isInitialized) {
+                WindowInsetsControllerCompat(window, rootView).hide(WindowInsetsCompat.Type.ime())
             }
+            scheduleRemotePtyResizeSync()
         }
     }
 
@@ -641,14 +612,26 @@ class MainActivity : AppCompatActivity() {
                 lastSafeLeft,
                 lastSafeTop,
                 lastSafeRight,
-                max(lastSafeBottom, lastActiveImeBottom),
+                lastSafeBottom,
             )
         }
     }
 
+    private fun applyImeOverlayInset(imeBottomPx: Int) {
+        val overlayPx = (imeBottomPx - lastSafeBottom).coerceAtLeast(0)
+        val translation = -overlayPx.toFloat()
+        if (::terminalKeyboard.isInitialized) {
+            terminalKeyboard.translationY = translation
+        }
+        if (::historyBottomButton.isInitialized) {
+            historyBottomButton.translationY = translation
+        }
+        NativeBridge.nativeSetImeOverlayInset(overlayPx)
+    }
+
     private fun scheduleRemotePtyResizeSync() {
         mainHandler.removeCallbacks(syncRemotePtySizeRunnable)
-        if (activityStarted && windowHasFocus && rendererReady && !imeRestoreGraceActive) {
+        if (activityStarted && windowHasFocus && rendererReady) {
             mainHandler.postDelayed(syncRemotePtySizeRunnable, REMOTE_RESIZE_DEBOUNCE_MS)
         }
     }
@@ -674,7 +657,6 @@ class MainActivity : AppCompatActivity() {
         activityStarted = false
         mainHandler.removeCallbacks(hideZoomHudRunnable)
         mainHandler.removeCallbacks(syncRemotePtySizeRunnable)
-        mainHandler.removeCallbacks(releaseFrozenImePadding)
         muxReconnect.cancelPending()
         selectionController.finishSelection()
         mainHandler.removeCallbacks(pollSshEvents)
@@ -1592,7 +1574,6 @@ class MainActivity : AppCompatActivity() {
         private const val PREFERENCE_GESTURE_HINT_SHOWN = "gesture_hint_shown"
         private const val SSH_POLL_INTERVAL_MS = 100L
         private const val REMOTE_RESIZE_DEBOUNCE_MS = 200L
-        private const val IME_RESTORE_GRACE_MS = 350L
         private const val PREFERENCES_NAME = ProfileStore.PREFERENCES_NAME
         private const val PREFERENCE_HOST = ProfileStore.PREFERENCE_HOST
         private const val PREFERENCE_USER = ProfileStore.PREFERENCE_USER

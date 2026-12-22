@@ -54,6 +54,7 @@ thread_local! {
     static TERMINAL: RefCell<Option<TerminalModel>> = const { RefCell::new(None) };
     static LAST_MUX_SNAPSHOT: RefCell<Option<TerminalSnapshot>> = const { RefCell::new(None) };
     static LAST_VIEW_SNAPSHOT: RefCell<Option<TerminalSnapshot>> = const { RefCell::new(None) };
+    static LAST_IME_Y_SHIFT_PX: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
     /// Content signature of the image pixels in the last rendered snapshot.
     /// `TerminalSnapshot` equality cannot see kitty in-place pixel edits
     /// (`ImageData::hash()` is captured at creation time), so this extra
@@ -76,6 +77,7 @@ static MUX_SESSION: OnceLock<Mutex<Option<AndroidMuxSession>>> = OnceLock::new()
 static IMAGE_BLOB_STORAGE: OnceLock<std::result::Result<(), String>> = OnceLock::new();
 static MUX_READY: AtomicBool = AtomicBool::new(false);
 static TERMINAL_ZOOM_PERCENT: AtomicU32 = AtomicU32::new(100);
+static IME_OVERLAY_INSET_PX: AtomicU32 = AtomicU32::new(0);
 /// Reply channel for one in-flight SSHMUX viewport export. Stored by the
 /// UI-thread `nativeBeginViewportExport` and drained by a worker thread in
 /// `nativeViewportExportWait`, so the blocking RPC wait never runs on the
@@ -1959,11 +1961,19 @@ impl Renderer {
         skip_default_background: u32,
         default_background: [f32; 3],
     ) -> ViewUniform {
+        let cell = cell_size(density_dpi);
+        let y_shift = compute_ime_y_shift_px(
+            height,
+            cell[1],
+            terminal,
+            IME_OVERLAY_INSET_PX.load(Ordering::SeqCst),
+        );
+        LAST_IME_Y_SHIFT_PX.with(|slot| slot.set(y_shift));
         ViewUniform {
             resolution: [width.max(1) as f32, height.max(1) as f32],
-            cell_size: cell_size(density_dpi),
+            cell_size: cell,
             cursor_cell: [terminal.cursor_column as f32, terminal.cursor_row as f32],
-            padding: [0.0, 0.0],
+            padding: [0.0, -y_shift],
             terminal_size: [terminal.columns as u32, terminal.rows as u32],
             mode,
             _pad: 0,
@@ -2621,10 +2631,34 @@ fn reset_view_interaction() {
     MUX_ACTIVE_TAB.with(|cell| cell.take());
 }
 
+fn compute_ime_y_shift_px(
+    surface_height: u32,
+    cell_height: f32,
+    terminal: &TerminalSnapshot,
+    ime_inset_px: u32,
+) -> f32 {
+    if ime_inset_px == 0 || terminal.rows == 0 || cell_height <= 0.0 {
+        return 0.0;
+    }
+    let total_h = surface_height.max(1) as f32;
+    let inset = (ime_inset_px as f32).min((total_h - cell_height).max(0.0));
+    let visible_h = (total_h - inset).max(cell_height);
+    let content_h = terminal.rows as f32 * cell_height;
+    let max_shift = (content_h - visible_h).max(0.0).min(inset);
+    if max_shift <= 0.0 {
+        return 0.0;
+    }
+    let cursor_row = terminal.cursor_row.min(terminal.rows.saturating_sub(1));
+    let cursor_bottom = (cursor_row as f32 + 1.0) * cell_height;
+    let needed = (cursor_bottom + cell_height - visible_h).max(0.0);
+    needed.min(max_shift)
+}
+
 fn point_from_surface_pixels(x: f32, y: f32) -> Option<CellPoint> {
     if !x.is_finite() || !y.is_finite() || x < 0.0 || y < 0.0 {
         return None;
     }
+    let y = y + LAST_IME_Y_SHIFT_PX.with(|slot| slot.get());
     let density_dpi =
         RENDERER.with(|slot| slot.borrow().as_ref().map(|renderer| renderer.density_dpi))?;
     let [cell_width, cell_height] = cell_size(density_dpi);
@@ -2650,6 +2684,7 @@ fn clamped_point_from_surface_pixels(x: f32, y: f32) -> Option<CellPoint> {
     if !x.is_finite() || !y.is_finite() {
         return None;
     }
+    let y = y + LAST_IME_Y_SHIFT_PX.with(|slot| slot.get());
     let density_dpi =
         RENDERER.with(|slot| slot.borrow().as_ref().map(|renderer| renderer.density_dpi))?;
     let [cell_width, cell_height] = cell_size(density_dpi);
@@ -3130,6 +3165,19 @@ pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSyncRemoteP
     ffi_error_string(&mut env, "nativeSyncRemotePtySize", || {
         resize_remote_pty_if_ready()
     })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wishing_wezmobile_NativeBridge_nativeSetImeOverlayInset(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    inset_px: jint,
+) {
+    let clamped = inset_px.max(0) as u32;
+    let previous = IME_OVERLAY_INSET_PX.swap(clamped, Ordering::SeqCst);
+    if previous != clamped {
+        let _ = ffi_guard("nativeSetImeOverlayInset", redraw_last_view);
+    }
 }
 
 #[unsafe(no_mangle)]

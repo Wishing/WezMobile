@@ -85,7 +85,7 @@ flowchart LR
 
 ## Quick Start (2 Minutes to Windows)
 
-1. **Install the APK**: Download `WezMobile-v0.4.3-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`; iOS coming soon).
+1. **Install the APK**: Download `WezMobile-v0.4.4-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`; iOS coming soon).
 2. **Prepare the host**: Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed on your Windows, Linux, or macOS machine.
 3. **Add your SSH private key**: Open **Connect → Paste / Import key** (or **Settings → SSH Private Keys**).
 4. **Remote WezTerm path** *(do not double-escape `\\` or wrap in quotes)*:
@@ -101,9 +101,8 @@ flowchart LR
 
 ## Releases & Roadmap
 
-### Current Release: `v0.4.3`
-- **Haptic Extra Keys**: Crisp `KEYBOARD_TAP` feedback on every key press, subtle `CLOCK_TICK` on swipe-up secondary symbols, and `LONG_PRESS` feedback when locking `SHIF` / `CTRL` / `ALT`.
-- **Live Pinch-to-Zoom**: Two-finger pinch directly inside the terminal viewport to scale font size smoothly in `5%` increments (`50%–200%`) with a clean floating HUD indicator and automatic preference sync — zero conflict with two-finger scrollback history.
+### Current Release: `v0.4.4`
+- **Zero-Reflow Soft Keyboard Overlay**: Opening or dismissing the system IME no longer resizes the remote PTY or triggers Windows ConPTY scrollback reflows; the Extra Keys bar floats smoothly above the keyboard while the GPU viewport automatically follows the active cursor row with pixel-accurate touch and selection mapping.
 
 ### Upcoming
 - **iOS Client**: Native Swift / SwiftUI + Metal shell powered by the same shared Rust core (`wezmobile-*`).

@@ -170,7 +170,7 @@ fn vs_image_main(
         vec2<f32>(1.0, 1.0),
     );
     let corner = corners[vertex_index];
-    let pixel = mix(rect.xy, rect.zw, corner);
+    let pixel = mix(rect.xy, rect.zw, corner) + view.padding;
 
     var output: ImageOutput;
     output.position = vec4<f32>(

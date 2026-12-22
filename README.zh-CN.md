@@ -85,7 +85,7 @@ flowchart LR
 
 ## 快速上手（2 分钟连上 Windows）
 
-1. **安装 APK**：从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-v0.4.3-android-arm64.apk`（支持 `arm64-v8a`；iOS 版本即将推出）。
+1. **安装 APK**：从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-v0.4.4-android-arm64.apk`（支持 `arm64-v8a`；iOS 版本即将推出）。
 2. **准备远端主机**：确保 Windows / Linux / macOS 主机已启用 OpenSSH Server（`sshd`）并安装了 WezTerm（`wezterm-mux-server`）。
 3. **导入 SSH 私钥**：在连接弹窗或「设置 → SSH 私钥」中导入或粘贴私钥。
 4. **远程 WezTerm 路径**（*不要双写 `\\`，也不要自己加引号*）：
@@ -101,9 +101,8 @@ flowchart LR
 
 ## 发布记录与路线图
 
-### 当前版本：`v0.4.3`
-- **扩展键栏轻触震动反馈**：按下扩展键即时触发轻脆 `KEYBOARD_TAP` 震动，上滑副键角标触发 `CLOCK_TICK`，长按锁定 `SHIF` / `CTRL` / `ALT` 触发 `LONG_PRESS`，手机盲操手感大幅提升。
-- **双指捏合实时缩放字号**：在终端视口内直接双指捏合即可按 `5%` 步进实时缩放字号（`50%–200%`），顶部浮动黑曜石百分比胶囊提示并自动同步保存，且与双指历史滚动互不冲突。
+### 当前版本：`v0.4.4`
+- **弹/收输入法零重排、零滚屏**：弹出或收起系统输入法时保持远端 PTY 行数固定，不再触发 Windows ConPTY 重排与滚屏；扩展键栏紧贴输入法上方悬浮，GPU 渲染视口自动智能跟随当前光标行，并同步保持点击与长按选区坐标精确对齐。
 
 ### 接下来规划
 - **iOS 客户端**：基于同一套共享 Rust 核心（`wezmobile-*`）打造的原生 Swift / SwiftUI + Metal 版本。
