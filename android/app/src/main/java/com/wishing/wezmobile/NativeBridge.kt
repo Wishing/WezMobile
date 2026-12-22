@@ -45,6 +45,10 @@ internal object NativeBridge {
     @JvmStatic
     external fun nativeSelectionInputContext(x: Float, y: Float): Int
 
+    /** Selects the full content of the AI Agent / shell input box at (x, y). */
+    @JvmStatic
+    external fun nativeSelectionStartInputBox(x: Float, y: Float): Boolean
+
     @JvmStatic
     external fun nativeScrollToBottom(): Int
 

@@ -31,6 +31,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
     var onTerminalTapped: (() -> Unit)? = null
     var onSelectionStarted: (() -> Unit)? = null
     var onEmptyInputPasteRequested: (() -> Unit)? = null
+    var onInputBoxSelectionStarted: (() -> Unit)? = null
     var onSelectionChanged: (() -> Unit)? = null
     var onSelectionExitRequested: (() -> Unit)? = null
     var onViewportOffsetChanged: ((Int) -> Unit)? = null
@@ -43,6 +44,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
 
     private var nativeSurfaceAttached = false
     private var selectionActive = false
+    private var pasteOnlyActive = false
     private var forceHistoryGestureActive = false
     private var pinchZoomActive = false
     private var suppressScrollUntilPointerUp = false
@@ -180,7 +182,15 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
                 }
 
                 override fun onSingleTapUp(event: MotionEvent): Boolean {
-                    if (!selectionActive && !forceHistoryGestureActive) {
+                    if (pasteOnlyActive) {
+                        pasteOnlyActive = false
+                        onSelectionExitRequested?.invoke()
+                        requestFocus()
+                        showSoftInput()
+                        onTerminalTapped?.invoke()
+                    } else if (selectionActive) {
+                        onSelectionExitRequested?.invoke()
+                    } else if (!forceHistoryGestureActive) {
                         requestFocus()
                         showSoftInput()
                         onTerminalTapped?.invoke()
@@ -192,15 +202,26 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
                     if (!nativeSurfaceAttached || forceHistoryGestureActive) return
                     val inputCtx = NativeBridge.nativeSelectionInputContext(event.x, event.y)
                     if (inputCtx == 1) {
-                        selectionActive = true
+                        pasteOnlyActive = true
+                        selectionActive = false
                         selectionX = event.x
                         selectionY = event.y
                         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         onEmptyInputPasteRequested?.invoke()
                         return
                     }
+                    if (inputCtx == 2 && NativeBridge.nativeSelectionStartInputBox(event.x, event.y)) {
+                        selectionActive = true
+                        pasteOnlyActive = false
+                        selectionX = event.x
+                        selectionY = event.y
+                        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        onInputBoxSelectionStarted?.invoke()
+                        return
+                    }
                     if (NativeBridge.nativeSelectionStart(event.x, event.y)) {
                         selectionActive = true
+                        pasteOnlyActive = false
                         selectionX = event.x
                         selectionY = event.y
                         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -214,6 +235,10 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
                     distanceX: Float,
                     distanceY: Float,
                 ): Boolean {
+                    if (pasteOnlyActive) {
+                        pasteOnlyActive = false
+                        onSelectionExitRequested?.invoke()
+                    }
                     if (selectionActive || !nativeSurfaceAttached || pinchZoomActive || suppressScrollUntilPointerUp) return true
                     // Smart single-finger scroll (like desktop WezTerm):
                     // - Two fingers or already scrolled in history -> local scrollback.
@@ -486,6 +511,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
     }
 
     fun clearSelectionMode() {
+        pasteOnlyActive = false
         if (!selectionActive) return
         selectionActive = false
         NativeBridge.nativeSelectionClear()

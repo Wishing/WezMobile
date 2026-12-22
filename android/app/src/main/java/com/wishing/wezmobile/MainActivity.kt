@@ -297,6 +297,7 @@ class MainActivity : AppCompatActivity() {
         applyTerminalZoomFromPreferences()
         terminalSurface.onTerminalTapped = {
             if (remoteTerminalReady()) {
+                scheduleRemotePtyResizeSync()
                 showTerminalKeyboard()
                 terminalSurface.showSoftInput()
             }
@@ -313,6 +314,7 @@ class MainActivity : AppCompatActivity() {
         }
         terminalSurface.onSelectionStarted = { startTerminalSelection() }
         terminalSurface.onEmptyInputPasteRequested = { selectionController.startPasteOnlyAtCursor() }
+        terminalSurface.onInputBoxSelectionStarted = { selectionController.startInputBoxSelection() }
         terminalSurface.onSelectionChanged = { selectionController.refreshOverlay() }
         terminalSurface.onSelectionExitRequested = { finishTerminalSelection() }
         terminalSurface.onViewportOffsetChanged = { offset -> updateViewportStatus(offset) }

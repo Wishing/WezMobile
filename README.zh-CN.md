@@ -85,7 +85,7 @@ flowchart LR
 
 ## 快速上手（2 分钟连上 Windows）
 
-1. **安装 APK**：从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-v0.4.7-android-arm64.apk`（支持 `arm64-v8a`；iOS 版本即将推出）。
+1. **安装 APK**：从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-v0.4.8-android-arm64.apk`（支持 `arm64-v8a`；iOS 版本即将推出）。
 2. **准备远端主机**：确保 Windows / Linux / macOS 主机已启用 OpenSSH Server（`sshd`）并安装了 WezTerm（`wezterm-mux-server`）。
 3. **导入 SSH 私钥**：在连接弹窗或「设置 → SSH 私钥」中导入或粘贴私钥。
 4. **远程 WezTerm 路径**（*不要双写 `\\`，也不要自己加引号*）：
@@ -101,10 +101,9 @@ flowchart LR
 
 ## 发布记录与路线图
 
-### 当前版本：`v0.4.7`
-- **编辑级连续段落复制与零折叠极简菜单**：默认「复制」直接将竖屏多行输出合并为完整连续自然段（自动剥离提示符与边框）；悬浮菜单精简为不折叠的 4 个短按钮，支持轻点空白处退出选区，长按 AI Agent 空输入框直接弹出「粘贴」。
-- **丝滑跨屏边缘自动滚选**：拖动手柄进入顶/底 `96dp` 舒适区即可按快慢两档平滑滚动历史，全程锚定选区不丢失。
-- **PC 与手机同开自动重排**：桌面端 WezTerm 修改共享会话列宽后，切回手机端自动同步适配竖屏宽度，不再截断右侧内容。
+### 当前版本：`v0.4.8`
+- **输入或滚动即刻自动重排**：与桌面端 WezTerm 共享同一会话时，在手机端开始滚动、点击或打字的瞬间自动同步回竖屏列宽，无需切后台或双指缩放。
+- **AI Agent 输入框专属选区与粘贴优化**：长按有内容的多行输入框自动选中整段提示词（自动跳过提示符与边框）并弹出极简「复制 / 粘贴」条；空输入框弹出「粘贴」后单击任意位置立即收起并唤起输入法。
 
 ### 接下来规划
 - **iOS 客户端**：基于同一套共享 Rust 核心（`wezmobile-*`）打造的原生 Swift / SwiftUI + Metal 版本。

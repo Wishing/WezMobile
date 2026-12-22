@@ -85,7 +85,7 @@ flowchart LR
 
 ## Quick Start (2 Minutes to Windows)
 
-1. **Install the APK**: Download `WezMobile-v0.4.7-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`; iOS coming soon).
+1. **Install the APK**: Download `WezMobile-v0.4.8-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`; iOS coming soon).
 2. **Prepare the host**: Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed on your Windows, Linux, or macOS machine.
 3. **Add your SSH private key**: Open **Connect → Paste / Import key** (or **Settings → SSH Private Keys**).
 4. **Remote WezTerm path** *(do not double-escape `\\` or wrap in quotes)*:
@@ -101,10 +101,9 @@ flowchart LR
 
 ## Releases & Roadmap
 
-### Current Release: `v0.4.7`
-- **Editor-Style Continuous Copy & Zero-Overflow Selection Bar**: Smart Copy now merges portrait-wrapped prose into clean continuous paragraphs (stripping prompts and TUI borders), while the floating bar stays compact with 4 short buttons (**Copy / Raw / Link / Paste / All**), tap-outside dismissal, and a dedicated one-tap **Paste** bar when long-pressing an empty AI Agent input box.
-- **Smooth Multi-Screen Edge Auto-Scroll**: Dragging selection handles near the top or bottom `96dp` edge zone now smoothly scrolls history at progressive speed while keeping your selection anchored.
-- **Seamless PC + Mobile Shared Session Reflow**: Returning to WezMobile after resizing the same SSHMUX pane on desktop WezTerm now automatically re-syncs the remote PTY to mobile width without needing manual zoom.
+### Current Release: `v0.4.8`
+- **Instant Interaction-Triggered Reflow**: When sharing an SSHMUX pane with desktop WezTerm, simply scrolling, tapping, or typing on mobile immediately re-syncs the terminal back to portrait width — no app switching or manual zoom required.
+- **Dedicated AI Agent Input-Box Selection & Paste**: Long-pressing a multi-line AI Agent input box now automatically selects the entire prompt (excluding borders and prompt symbols) with a focused **Copy / Paste** bar; single-tapping anywhere cleanly dismisses the empty-input **Paste** bar and opens the keyboard.
 
 ### Upcoming
 - **iOS Client**: Native Swift / SwiftUI + Metal shell powered by the same shared Rust core (`wezmobile-*`).

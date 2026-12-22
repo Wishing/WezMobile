@@ -16,14 +16,6 @@ pub enum CopyMode {
     Raw,
 }
 
-/// Classification of a long-press location relative to an active AI Agent / shell input area.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum InputAreaHit {
-    Outside,
-    EmptyInput,
-    NonEmptyInput,
-}
-
 fn is_standalone_block_line(line: &str) -> bool {
     let trimmed = line.trim();
     trimmed.starts_with('#')
@@ -182,14 +174,14 @@ fn is_trim_trailing_link_char(ch: char) -> bool {
     )
 }
 
-struct ExtractedRow {
-    text: String,
-    right_col: usize,
-    wrapped: bool,
+pub(crate) struct ExtractedRow {
+    pub(crate) text: String,
+    pub(crate) right_col: usize,
+    pub(crate) wrapped: bool,
 }
 
 impl TerminalSnapshot {
-    fn extract_row_slice(
+    pub(crate) fn extract_row_slice(
         &self,
         row: usize,
         first_column: usize,
@@ -229,7 +221,7 @@ impl TerminalSnapshot {
         }
     }
 
-    fn cell_char_at(&self, row: usize, column: usize) -> Option<(String, usize)> {
+    pub(crate) fn cell_char_at(&self, row: usize, column: usize) -> Option<(String, usize)> {
         let cell = self.cells.iter().find(|cell| {
             cell.row == row
                 && column >= cell.column
@@ -518,52 +510,6 @@ impl TerminalSnapshot {
             None
         }
     }
-
-    /// Classifies whether `(row, column)` is inside an AI Agent / shell input box
-    /// near the live cursor, and whether that input cell is currently empty.
-    pub fn classify_input_area(&self, row: usize, column: usize) -> InputAreaHit {
-        if self.rows == 0 || self.columns == 0 {
-            return InputAreaHit::Outside;
-        }
-        let row = row.min(self.rows - 1);
-        let column = column.min(self.columns - 1);
-        if row.abs_diff(self.cursor_row) > 2 {
-            return InputAreaHit::Outside;
-        }
-
-        let scan_start = row.saturating_sub(2);
-        let scan_end = row;
-        let has_prompt_cue = (scan_start..=scan_end).any(|r| {
-            let text = self.extract_row_slice(r, 0, self.columns - 1).text;
-            let trimmed = text.trim_start();
-            strip_input_prompt_prefix(&text).is_some()
-                || trimmed.starts_with("$ ")
-                || trimmed.starts_with("PS ")
-                || matches!(trimmed.chars().next(), Some('>' | '❯' | '›' | '»'))
-        });
-        let has_box_border = (row.saturating_sub(2)..=(row + 2).min(self.rows - 1)).any(|r| {
-            let text = self.extract_row_slice(r, 0, self.columns - 1).text;
-            text.chars()
-                .filter(|c| matches!(c, '─' | '═' | '╭' | '╰'))
-                .count()
-                >= 6
-        });
-        if !has_prompt_cue && !has_box_border {
-            return InputAreaHit::Outside;
-        }
-
-        if self.cell_char_at(row, column).is_none() {
-            InputAreaHit::EmptyInput
-        } else {
-            let row_text = self.extract_row_slice(row, 0, self.columns - 1).text;
-            if let Some(after) = strip_input_prompt_prefix(&row_text) {
-                if after.trim().is_empty() {
-                    return InputAreaHit::EmptyInput;
-                }
-            }
-            InputAreaHit::NonEmptyInput
-        }
-    }
 }
 
 #[cfg(test)]
@@ -712,33 +658,5 @@ mod tests {
             snap.selected_text_with_mode(0, 0, 4, 41, CopyMode::Smart),
             "这是一个手机竖屏上的测试段落每行都远没写满屏幕右边但复制下来应该是一整段\n\n第二段开头。"
         );
-    }
-
-    #[test]
-    fn classifies_ai_agent_input_area() {
-        let mut snap = make_snapshot(
-            40,
-            &[
-                ("────────────────────────────────", false),
-                ("❯ ", false),
-                ("────────────────────────────────", false),
-            ],
-        );
-        snap.cursor_row = 1;
-        assert_eq!(snap.classify_input_area(1, 5), InputAreaHit::EmptyInput);
-        assert_eq!(snap.classify_input_area(0, 2), InputAreaHit::NonEmptyInput);
-
-        let mut typed = make_snapshot(
-            40,
-            &[
-                ("normal output line", false),
-                ("other line", false),
-                ("more output", false),
-                ("❯ hello world", false),
-            ],
-        );
-        typed.cursor_row = 3;
-        assert_eq!(typed.classify_input_area(3, 5), InputAreaHit::NonEmptyInput);
-        assert_eq!(typed.classify_input_area(0, 5), InputAreaHit::Outside);
     }
 }

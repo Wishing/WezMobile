@@ -425,6 +425,7 @@ pub(crate) fn redraw_last_view() -> Result<()> {
 }
 
 pub(crate) fn scroll_viewport(delta_rows: isize) -> Result<usize> {
+    ensure_mobile_size_synced();
     let changed = VIEW_INTERACTION.with(|interaction| {
         let mut interaction = interaction.borrow_mut();
         if delta_rows == 0 {
@@ -520,12 +521,69 @@ pub(crate) fn classify_input_area_at(point: CellPoint) -> i32 {
         let Some(snapshot) = last.borrow().as_ref().cloned() else {
             return 0;
         };
-        match snapshot.classify_input_area(point.row, point.column) {
+        match snapshot.detect_input_box(point.row, point.column) {
             InputAreaHit::Outside => 0,
             InputAreaHit::EmptyInput => 1,
-            InputAreaHit::NonEmptyInput => 2,
+            InputAreaHit::NonEmptyInput { .. } => 2,
         }
     })
+}
+
+/// Selects the full content of an AI Agent / shell input box at `point`.
+pub(crate) fn begin_input_box_selection(point: CellPoint) -> Result<bool> {
+    let hit = LAST_VIEW_SNAPSHOT.with(|last| {
+        last.borrow()
+            .as_ref()
+            .map(|snapshot| snapshot.detect_input_box(point.row, point.column))
+    });
+    let Some(InputAreaHit::NonEmptyInput {
+        start_row,
+        start_col,
+        end_row,
+        end_col,
+    }) = hit
+    else {
+        return Ok(false);
+    };
+    let start = CellPoint {
+        row: start_row,
+        column: start_col,
+    };
+    let end = CellPoint {
+        row: end_row,
+        column: end_col,
+    };
+    VIEW_INTERACTION.with(|interaction| {
+        interaction.borrow_mut().selection = Some(CellSelection {
+            anchor_start: start,
+            anchor_end: end,
+            focus: end,
+        });
+    });
+    redraw_last_view()?;
+    Ok(true)
+}
+
+/// Ensures the shared SSHMUX pane matches mobile width on user interaction
+/// (throttled to 200 ms). Because `wezmobile-mux::resize_active` checks actual
+/// remote `pane.get_dimensions()`, this is a 0-RPC no-op when already synced.
+pub(crate) fn ensure_mobile_size_synced() {
+    if !MUX_READY.load(Ordering::SeqCst) {
+        return;
+    }
+    let now = Instant::now();
+    let should_run = LAST_INTERACTION_RESIZE.with(|cell| {
+        match cell.get() {
+            Some(prev) if now.duration_since(prev) < Duration::from_millis(200) => false,
+            _ => {
+                cell.set(Some(now));
+                true
+            }
+        }
+    });
+    if should_run {
+        let _ = resize_remote_pty_if_ready();
+    }
 }
 
 /// Applies a terminal zoom percentage (cell scale). Returns null on success.
@@ -733,6 +791,7 @@ pub(crate) fn write_remote_pty(bytes: &[u8]) -> Result<bool> {
     if bytes.is_empty() {
         return Ok(false);
     }
+    ensure_mobile_size_synced();
     {
         let mut slot = ssh_session_slot()
             .lock()
@@ -758,6 +817,7 @@ pub(crate) fn send_remote_mouse_wheel(x: f32, y: f32, delta: isize) -> Result<bo
     if delta == 0 {
         return Ok(false);
     }
+    ensure_mobile_size_synced();
     let point = clamped_point_from_surface_pixels(x, y)
         .ok_or_else(|| anyhow!("terminal surface has no addressable cells"))?;
 

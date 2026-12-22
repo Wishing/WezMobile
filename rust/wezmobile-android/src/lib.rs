@@ -57,6 +57,7 @@ thread_local! {
     pub(crate) static LAST_MUX_FRAME: RefCell<Option<TerminalSnapshot>> = const { RefCell::new(None) };
     pub(crate) static LAST_VIEW_SNAPSHOT: RefCell<Option<TerminalSnapshot>> = const { RefCell::new(None) };
     pub(crate) static LAST_IME_Y_SHIFT_PX: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    pub(crate) static LAST_INTERACTION_RESIZE: Cell<Option<Instant>> = const { Cell::new(None) };
     /// Content signature of the image pixels in the last rendered snapshot.
     /// `TerminalSnapshot` equality cannot see kitty in-place pixel edits
     /// (`ImageData::hash()` is captured at creation time), so this extra
