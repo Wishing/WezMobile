@@ -143,7 +143,7 @@ struct ConnectionSheet: View {
             .padding(.vertical, 10)
             .background(
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(TerminalTheme.barPrimary.opacity(0.95))
+                    .fill(TerminalTheme.modal.opacity(0.95))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 12)

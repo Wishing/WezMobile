@@ -12,7 +12,7 @@ Android 和 iOS 的原生 WezTerm 客户端，用手机也能找回终端手感�
 
 <p>
   <a href="https://github.com/Wishing/WezMobile/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/Wishing/WezMobile?style=flat-square&color=39c5cf" /></a>
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20%7C%20iOS%20arm64-3fb950?style=flat-square" />
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20%7C%20iOS%20(Early%20Stage)-3fb950?style=flat-square" />
   <img alt="Renderer" src="https://img.shields.io/badge/renderer-Rust%20%2B%20wgpu%20(Vulkan%20%2F%20Metal)-orange?style=flat-square" />
   <img alt="Protocol" src="https://img.shields.io/badge/SSHMUX-Codec%2042--45-6c5ce7?style=flat-square" />
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" /></a>
@@ -21,6 +21,9 @@ Android 和 iOS 的原生 WezTerm 客户端，用手机也能找回终端手感�
 </div>
 
 ---
+
+> [!WARNING]
+> **iOS 版本说明**：iOS 版目前处于**早期开发阶段**，尚未达到日常可用状态，**请勿尝试**；目前请使用 **Android** 版本。
 
 ## 为什么是 WezMobile？
 
@@ -83,7 +86,9 @@ flowchart LR
 ### Android
 从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-vX.Y.Z-android-arm64.apk`（`arm64-v8a`）。
 
-### iOS（免 App Store，零成本）
+### iOS（早期阶段，请勿尝试）
+> [!WARNING]
+> iOS 版目前处于早期开发阶段，暂不可用，请勿安装或尝试。
 - **SideStore / AltStore**（推荐）：添加源链接 `https://github.com/Wishing/WezMobile/releases/latest/download/altstore-source.json`。
 - **TrollStore**：直接从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 安装 `WezMobile-vX.Y.Z-ios-arm64-unsigned.ipa`。
 - **Xcode 自编译**：克隆仓库后用 `xcodegen` 生成 `ios/WezMobile.xcodeproj`，选择你的免费 Apple ID 签名即可真机运行。

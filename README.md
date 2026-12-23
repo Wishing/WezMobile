@@ -12,7 +12,7 @@ Native WezTerm client for Android & iOS — desktop-grade terminal feel in your 
 
 <p>
   <a href="https://github.com/Wishing/WezMobile/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/Wishing/WezMobile?style=flat-square&color=39c5cf" /></a>
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20%7C%20iOS%20arm64-3fb950?style=flat-square" />
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20%7C%20iOS%20(Early%20Stage)-3fb950?style=flat-square" />
   <img alt="Renderer" src="https://img.shields.io/badge/renderer-Rust%20%2B%20wgpu%20(Vulkan%20%2F%20Metal)-orange?style=flat-square" />
   <img alt="Protocol" src="https://img.shields.io/badge/SSHMUX-Codec%2042--45-6c5ce7?style=flat-square" />
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" /></a>
@@ -21,6 +21,9 @@ Native WezTerm client for Android & iOS — desktop-grade terminal feel in your 
 </div>
 
 ---
+
+> [!WARNING]
+> **iOS Status**: The iOS version is currently in an **early experimental stage** and is not yet ready for daily use. Please **do not try it yet** — use the **Android** release for now.
 
 ## Why WezMobile?
 
@@ -83,7 +86,9 @@ flowchart LR
 ### Android
 Download `WezMobile-vX.Y.Z-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`).
 
-### iOS (Free / No App Store Required)
+### iOS (Early Stage — Do Not Try Yet)
+> [!WARNING]
+> The iOS build is still in an early experimental stage and not ready for use. Please do not install or try it yet.
 - **SideStore / AltStore** *(recommended)*: Add source URL `https://github.com/Wishing/WezMobile/releases/latest/download/altstore-source.json`.
 - **TrollStore**: Install `WezMobile-vX.Y.Z-ios-arm64-unsigned.ipa` directly from [GitHub Releases](https://github.com/Wishing/WezMobile/releases).
 - **Xcode**: Clone this repo, generate `ios/WezMobile.xcodeproj` with `xcodegen`, select your free Apple ID team, and run on your iPhone.

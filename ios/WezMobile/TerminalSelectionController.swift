@@ -103,7 +103,7 @@ final class TerminalSelectionController: ObservableObject {
             if payload.pending {
                 Task.detached(priority: .userInitiated) { [weak self] in
                     let waitedJson = RustBridge.viewportExportWait()
-                    await MainActor.run {
+                    await MainActor.run { [weak self] in
                         guard let self else { return }
                         if let waited = Self.parseExportPayload(waitedJson), waited.ok, let text = waited.text {
                             self.exportShareText = text
