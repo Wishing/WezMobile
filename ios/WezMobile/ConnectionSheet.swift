@@ -25,12 +25,13 @@ struct ConnectionSheet: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { scrollProxy in
             Form {
                 savedProfilesSection
                 endpointSection
                 muxSection
                 identitySection
-                routeSection
+                routeSection(scrollProxy: scrollProxy)
 
                 if let errorText {
                     Section {
@@ -76,6 +77,7 @@ struct ConnectionSheet: View {
                         }
                     }
                 }
+            }
             }
             .scrollContentBackground(.hidden)
             .background(TerminalTheme.canvas)
@@ -204,6 +206,7 @@ struct ConnectionSheet: View {
                     Text(key).tag(key)
                 }
             }
+            .pickerStyle(.navigationLink)
 
             HStack(spacing: 12) {
                 Button {
@@ -229,22 +232,15 @@ struct ConnectionSheet: View {
         }
     }
 
-    private var routeSection: some View {
-        Section(L10n.tr("connection.section.route")) {
-            HStack {
-                Picker(L10n.tr("connection.proxy"), selection: $proxyId) {
-                    Text(L10n.tr("connection.proxy_direct")).tag("")
-                    ForEach(proxyStore.proxies) { proxy in
-                        Text(proxy.displayName).tag(proxy.id)
-                    }
+    private func routeSection(scrollProxy: ScrollViewProxy) -> some View {
+        Section {
+            Picker(L10n.tr("connection.proxy"), selection: $proxyId) {
+                Text(L10n.tr("connection.proxy_direct")).tag("")
+                ForEach(proxyStore.proxies) { proxy in
+                    Text(proxy.displayName).tag(proxy.id)
                 }
-                Button(L10n.tr("connection.manage")) {
-                    showProxySheet = true
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(TerminalTheme.cyan)
-                .buttonStyle(.plain)
             }
+            .pickerStyle(.navigationLink)
 
             if !jumpProfileIds.isEmpty {
                 ForEach(Array(jumpProfileIds.enumerated()), id: \.offset) { index, jumpId in
@@ -282,7 +278,14 @@ struct ConnectionSheet: View {
                 Menu {
                     ForEach(candidates) { candidate in
                         Button(candidate.displayName) {
-                            jumpProfileIds.append(candidate.id)
+                            withAnimation {
+                                jumpProfileIds.append(candidate.id)
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                                withAnimation {
+                                    scrollProxy.scrollTo("route_section_bottom", anchor: .bottom)
+                                }
+                            }
                         }
                     }
                 } label: {
@@ -290,6 +293,18 @@ struct ConnectionSheet: View {
                         .font(.subheadline)
                         .foregroundStyle(TerminalTheme.cyan)
                 }
+                .id("route_section_bottom")
+            }
+        } header: {
+            HStack {
+                Text(L10n.tr("connection.section.route"))
+                Spacer()
+                Button(L10n.tr("connection.manage")) {
+                    showProxySheet = true
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(TerminalTheme.cyan)
+                .textCase(nil)
             }
         }
     }

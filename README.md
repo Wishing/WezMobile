@@ -102,10 +102,9 @@ Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed 
 
 ## Releases
 
-### Current Release: `v0.4.11`
-- **Full Native iOS Release (1:1 Android Parity)**: Native Rust + Metal (`wgpu`) WezTerm SSHMUX & Plain SSH client for iOS (`arm64`), featuring 2×8 Termux extra keys, Page 1 IME Composer with per-tab drafts, zero-reflow soft keyboard viewport inset, smart 1/2-finger scroll & pinch zoom, Obsidian Cyan teardrop selection handles, reusable SOCKS5/HTTP proxy presets & 5-hop SSH Jump, SSH private key & `known_hosts` manager, `NWPathMonitor` + `muxPing()` network resilience, and live EN/zh-CN localization.
-- **Free iOS Sideloading & In-App Self-Updater**: Automated unsigned `.ipa`, `.sha256`, and `altstore-source.json` release assets for SideStore, AltStore, and TrollStore, plus a multi-version GitHub Release updater with SHA-256 verification and one-tap sideload hand-off.
-- **Refreshed Bilingual Documentation**: Updated product overview, Windows modern TUI (`yazi`, `neovim`, `lazygit`) & single-VPN traversal guide, and Android/iOS Quick Start instructions.
+### Current Release: `v0.4.12`
+- **Smoother Connection Route Expansion (Android & iOS)**: Expanding the Proxy / SSH Jump section on Android now plays a subtle transition, highlights the active route card, and smoothly scrolls the dialog so expanded controls and newly added jump hops stay clearly visible; iOS similarly scrolls newly added jump hops into view.
+- **Unified Full-Width Option Pickers (Android & iOS)**: Replaced narrow system dropdowns on Android with a unified Tactical Obsidian option picker dialog (with protocol/host subtitles, badges, checkmarks, and an integrated Manage Proxies action) for Proxy, SSH Private Key, and Jump Host selection; iOS now uses full-width native navigation pickers for SSH Private Key and Proxy with a dedicated header Manage button.
 
 ---
 

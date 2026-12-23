@@ -2,16 +2,18 @@ package com.wishing.wezmobile
 
 import android.content.Context
 import android.graphics.Typeface
-import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
-import android.widget.AutoCompleteTextView
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 internal data class ObsidianTextField(
     val container: LinearLayout,
@@ -19,9 +21,16 @@ internal data class ObsidianTextField(
     val errorText: TextView,
 )
 
-internal data class ObsidianDropdownField(
+internal data class ObsidianPickerOption(
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+    val badge: String? = null,
+)
+
+internal data class ObsidianPickerField(
     val container: LinearLayout,
-    val input: AutoCompleteTextView,
+    val valueView: TextView,
     val errorText: TextView,
 )
 
@@ -123,15 +132,13 @@ internal object ObsidianFormFields {
         return ObsidianTextField(container, input, errorView)
     }
 
-    fun dropdownField(
+    fun pickerField(
         context: Context,
         label: String,
-        items: List<String>,
         value: String,
-        editable: Boolean,
-        inputType: Int,
-        mono: Boolean,
-    ): ObsidianDropdownField {
+        mono: Boolean = false,
+        onClick: () -> Unit,
+    ): ObsidianPickerField {
         val density = context.resources.displayMetrics.density
         fun dp(px: Int): Int = (px * density).toInt()
 
@@ -141,44 +148,14 @@ internal object ObsidianFormFields {
             setTextColor(TerminalTheme.INK_MUTED)
             setPadding(dp(2), 0, 0, dp(4))
         }
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = TerminalTheme.borderedBoxBackground(
-                context,
-                fillColor = TerminalTheme.CANVAS,
-                strokeColor = TerminalTheme.BORDER,
-                radiusDp = 8f,
-            )
-        }
-        val input = AutoCompleteTextView(context).apply {
-            setAdapter(
-                ArrayAdapter(context, android.R.layout.simple_dropdown_item_1line, items),
-            )
-            threshold = 0
-            setText(value, false)
+        val valueView = TextView(context).apply {
+            text = value
             setTextColor(TerminalTheme.INK_PRIMARY)
             textSize = 13.5f
             if (mono) typeface = Typeface.MONOSPACE
             isSingleLine = true
-            background = null
+            ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(10), dp(9), dp(4), dp(9))
-            if (editable) {
-                this.inputType = inputType
-            } else {
-                this.inputType = InputType.TYPE_NULL
-                isFocusable = false
-                isCursorVisible = false
-            }
-            setOnFocusChangeListener { _, hasFocus ->
-                row.background = TerminalTheme.borderedBoxBackground(
-                    context,
-                    fillColor = TerminalTheme.CANVAS,
-                    strokeColor = if (hasFocus) TerminalTheme.CYAN else TerminalTheme.BORDER,
-                    radiusDp = 8f,
-                )
-            }
-            setOnClickListener { showDropDown() }
         }
         val arrow = TextView(context).apply {
             text = "▾"
@@ -186,13 +163,22 @@ internal object ObsidianFormFields {
             setTextColor(TerminalTheme.INK_MUTED)
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(8), dp(10), dp(8))
-            setOnClickListener {
-                input.requestFocus()
-                input.showDropDown()
-            }
         }
-        row.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(arrow)
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            background = TerminalTheme.borderedBoxBackground(
+                context,
+                fillColor = TerminalTheme.CANVAS,
+                strokeColor = TerminalTheme.BORDER,
+                radiusDp = 8f,
+            )
+            addView(valueView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(arrow)
+            setOnClickListener { onClick() }
+        }
         val errorView = TextView(context).apply {
             textSize = 11f
             setTextColor(TerminalTheme.CRIMSON)
@@ -211,6 +197,130 @@ internal object ObsidianFormFields {
             )
             addView(errorView)
         }
-        return ObsidianDropdownField(container, input, errorView)
+        return ObsidianPickerField(container, valueView, errorView)
+    }
+
+    fun showOptionPickerDialog(
+        activity: AppCompatActivity,
+        title: String,
+        options: List<ObsidianPickerOption>,
+        selectedId: String?,
+        neutralActionLabel: String? = null,
+        onNeutralAction: (() -> Unit)? = null,
+        onSelected: (ObsidianPickerOption) -> Unit,
+    ) {
+        val density = activity.resources.displayMetrics.density
+        fun dp(px: Int): Int = (px * density).toInt()
+
+        val listContainer = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+        val builder = MaterialAlertDialogBuilder(activity)
+            .setTitle(title)
+            .setView(ScrollView(activity).apply { addView(listContainer) })
+            .setNegativeButton(android.R.string.cancel, null)
+        if (neutralActionLabel != null && onNeutralAction != null) {
+            builder.setNeutralButton(neutralActionLabel) { _, _ -> onNeutralAction() }
+        }
+        val dialog = builder.create()
+        options.forEachIndexed { index, option ->
+            val isSelected = selectedId != null && option.id == selectedId
+            val itemRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = TerminalTheme.borderedBoxBackground(
+                    activity,
+                    fillColor = if (isSelected) TerminalTheme.ACTIVE_FILL else TerminalTheme.SURFACE,
+                    strokeColor = if (isSelected) TerminalTheme.CYAN else TerminalTheme.BORDER,
+                    radiusDp = 8f,
+                )
+            }
+            val textColumn = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            val titleRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(
+                    TextView(activity).apply {
+                        text = option.title
+                        textSize = 13.5f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(if (isSelected) TerminalTheme.CYAN else TerminalTheme.INK_PRIMARY)
+                        isSingleLine = true
+                        ellipsize = TextUtils.TruncateAt.END
+                    },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                if (!option.badge.isNullOrBlank()) {
+                    addView(
+                        TextView(activity).apply {
+                            text = option.badge
+                            textSize = 9.5f
+                            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                            setTextColor(if (isSelected) TerminalTheme.CYAN else TerminalTheme.INK_MUTED)
+                            setPadding(dp(5), dp(1), dp(5), dp(1))
+                            background = TerminalTheme.borderedBoxBackground(
+                                activity,
+                                fillColor = TerminalTheme.CANVAS,
+                                strokeColor = if (isSelected) TerminalTheme.CYAN else TerminalTheme.BORDER,
+                                radiusDp = 4f,
+                            )
+                        },
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { marginStart = dp(6) },
+                    )
+                }
+            }
+            textColumn.addView(titleRow)
+            if (!option.subtitle.isNullOrBlank()) {
+                textColumn.addView(
+                    TextView(activity).apply {
+                        text = option.subtitle
+                        textSize = 11f
+                        typeface = Typeface.MONOSPACE
+                        setTextColor(TerminalTheme.INK_MUTED)
+                        isSingleLine = true
+                        ellipsize = TextUtils.TruncateAt.END
+                        setPadding(0, dp(2), 0, 0)
+                    },
+                )
+            }
+            itemRow.addView(textColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (isSelected) {
+                itemRow.addView(
+                    TextView(activity).apply {
+                        text = "✓"
+                        textSize = 14f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(TerminalTheme.CYAN)
+                        setPadding(dp(8), 0, 0, 0)
+                    },
+                )
+            }
+            itemRow.setOnClickListener {
+                dialog.dismiss()
+                onSelected(option)
+            }
+            listContainer.addView(
+                itemRow,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    if (index < options.lastIndex) bottomMargin = dp(6)
+                },
+            )
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(TerminalTheme.CYAN)
+        }
+        dialog.show()
     }
 }

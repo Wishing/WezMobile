@@ -190,23 +190,32 @@ internal object ConnectionDialog {
                 ?: preferences.getString(ProfileStore.PREFERENCE_IDENTITY_KEY, "").orEmpty().ifBlank { null }
                 ?: if (selectedProfile == null) availableKeys.singleOrNull() else null
             )?.takeIf { it in availableKeys }
-        fun keyDropdownItems(): List<String> = listOf(noKeyLabel) + SshKeyStore.listKeyNames(activity)
-        val keyField = ObsidianFormFields.dropdownField(
+        fun keyOptions(): List<ObsidianPickerOption> =
+            listOf(ObsidianPickerOption(id = "", title = noKeyLabel)) +
+                SshKeyStore.listKeyNames(activity).map { ObsidianPickerOption(id = it, title = it) }
+        lateinit var keyField: ObsidianPickerField
+        fun showKeyPicker() {
+            ObsidianFormFields.showOptionPickerDialog(
+                activity = activity,
+                title = activity.getString(R.string.ssh_key_field_label),
+                options = keyOptions(),
+                selectedId = selectedKeyName.orEmpty(),
+                onSelected = { option ->
+                    selectedKeyName = option.id.ifBlank { null }
+                    keyField.valueView.text = selectedKeyName ?: noKeyLabel
+                },
+            )
+        }
+        keyField = ObsidianFormFields.pickerField(
             context = activity,
             label = activity.getString(R.string.ssh_key_field_label),
-            items = keyDropdownItems(),
             value = selectedKeyName ?: noKeyLabel,
-            editable = false,
-            inputType = InputType.TYPE_NULL,
             mono = true,
+            onClick = { showKeyPicker() },
         )
         fun refreshKeyDropdown(selectName: String?) {
             selectedKeyName = selectName?.ifBlank { null }
-            val items = keyDropdownItems()
-            keyField.input.setAdapter(
-                ArrayAdapter(activity, android.R.layout.simple_dropdown_item_1line, items),
-            )
-            keyField.input.setText(selectedKeyName ?: noKeyLabel, false)
+            keyField.valueView.text = selectedKeyName ?: noKeyLabel
         }
         fun rememberImportedKey(imported: String) {
             preferences.edit()
@@ -337,7 +346,20 @@ internal object ConnectionDialog {
             visibility = View.GONE
         }
 
-        val routeSection = RouteSectionView(activity)
+        val scrollView = ScrollView(activity)
+        val routeSection = RouteSectionView(
+            activity = activity,
+            onContentExpanded = { sectionRoot ->
+                val scrollToSectionBottom = Runnable {
+                    val targetY = (sectionRoot.bottom - scrollView.height + dp(12)).coerceAtLeast(0)
+                    if (targetY > scrollView.scrollY) {
+                        scrollView.smoothScrollTo(0, targetY)
+                    }
+                }
+                scrollView.post(scrollToSectionBottom)
+                scrollView.postDelayed(scrollToSectionBottom, 180L)
+            },
+        )
         routeSection.bind(
             editingProfileId = editingProfileId,
             proxyId = selectedProfile?.proxyId.orEmpty(),
@@ -636,9 +658,10 @@ internal object ConnectionDialog {
             return profile
         }
 
+        scrollView.addView(content)
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.mux_connection_title)
-            .setView(ScrollView(activity).apply { addView(content) })
+            .setView(scrollView)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.connect_action, null)
             .setNeutralButton(R.string.mux_profile_save, null)
@@ -681,10 +704,6 @@ internal object ConnectionDialog {
             }
             muxSegment.setOnClickListener { applyModeUi(true) }
             sshSegment.setOnClickListener { applyModeUi(false) }
-            keyField.input.setOnItemClickListener { parent, _, position, _ ->
-                val chosen = parent.getItemAtPosition(position).toString()
-                selectedKeyName = if (chosen == noKeyLabel) null else chosen
-            }
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener saveClick@{
                 val profile = currentProfileOrShowErrors() ?: return@saveClick
                 upsertCurrentProfile(profile)

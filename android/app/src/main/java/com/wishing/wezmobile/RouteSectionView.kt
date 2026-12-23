@@ -1,12 +1,12 @@
 package com.wishing.wezmobile
 
 import android.graphics.Typeface
-import android.text.InputType
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -20,6 +20,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 internal class RouteSectionView(
     private val activity: AppCompatActivity,
     private val onProxiesChanged: () -> Unit = {},
+    private val onContentExpanded: (View) -> Unit = {},
 ) {
     private val density = activity.resources.displayMetrics.density
     private fun dp(value: Int): Int = (value * density).toInt()
@@ -57,14 +58,12 @@ internal class RouteSectionView(
         )
         visibility = View.GONE
     }
-    private val proxyField = ObsidianFormFields.dropdownField(
+    private val proxyField = ObsidianFormFields.pickerField(
         context = activity,
         label = activity.getString(R.string.route_proxy_label),
-        items = listOf(directLabel),
         value = directLabel,
-        editable = false,
-        inputType = InputType.TYPE_NULL,
         mono = false,
+        onClick = { showProxyPicker() },
     )
     private val jumpListContainer = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -109,33 +108,18 @@ internal class RouteSectionView(
             addView(summaryBadge)
             addView(chevron)
             setOnClickListener {
+                val sectionRoot = this@RouteSectionView.rootView
+                val transitionRoot: ViewGroup = (sectionRoot.parent as? ViewGroup) ?: sectionRoot
+                TransitionManager.beginDelayedTransition(
+                    transitionRoot,
+                    AutoTransition().apply { duration = 160L },
+                )
                 expanded = !expanded
                 applyExpandedState()
-            }
-        }
-
-        val manageProxyButton = Button(activity).apply {
-            setText(R.string.proxy_manage_action)
-            textSize = 11.5f
-            maxLines = 1
-            minHeight = 0
-            minWidth = 0
-            setPadding(dp(10), 0, dp(10), 0)
-            TerminalTheme.styleTacticalButton(this, mono = false)
-            setOnClickListener {
-                ProxyManageDialog.showListDialog(activity) {
-                    refreshProxies(allProfiles)
-                    onProxiesChanged()
+                if (expanded) {
+                    onContentExpanded(sectionRoot)
                 }
             }
-        }
-        val proxyRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.BOTTOM
-            addView(proxyField.container, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(6)
-            })
-            addView(manageProxyButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)))
         }
 
         val jumpLabel = TextView(activity).apply {
@@ -145,10 +129,6 @@ internal class RouteSectionView(
             setPadding(dp(2), dp(10), 0, dp(4))
         }
 
-        proxyField.input.setOnItemClickListener { _, _, position, _ ->
-            selectedProxyId = if (position == 0) "" else proxies.getOrNull(position - 1)?.id.orEmpty()
-            updateSummaryAndPreview()
-        }
         addJumpButton.setOnClickListener { showJumpPicker() }
 
         bodyContainer.addView(
@@ -157,7 +137,7 @@ internal class RouteSectionView(
                 bottomMargin = dp(8)
             },
         )
-        bodyContainer.addView(proxyRow)
+        bodyContainer.addView(proxyField.container)
         bodyContainer.addView(jumpLabel)
         bodyContainer.addView(jumpListContainer)
         bodyContainer.addView(
@@ -195,21 +175,63 @@ internal class RouteSectionView(
         if (selectedProxyId.isNotBlank() && proxies.none { it.id == selectedProxyId }) {
             selectedProxyId = ""
         }
-        val labels = listOf(directLabel) + proxies.map { proxy ->
-            val kindTag = if (proxy.kind == ProxyKind.SOCKS5) "SOCKS5" else "HTTP"
-            "${proxy.name} [$kindTag]"
-        }
-        proxyField.input.setAdapter(
-            ArrayAdapter(activity, android.R.layout.simple_dropdown_item_1line, labels),
-        )
-        val selectedIndex = proxies.indexOfFirst { it.id == selectedProxyId }
-        proxyField.input.setText(if (selectedIndex >= 0) labels[selectedIndex + 1] else directLabel, false)
+        refreshProxyDisplay()
         updateSummaryAndPreview()
+    }
+
+    private fun refreshProxyDisplay() {
+        val selected = ProxyStore.findById(proxies, selectedProxyId)
+        proxyField.valueView.text = if (selected == null) {
+            directLabel
+        } else {
+            val kindTag = if (selected.kind == ProxyKind.SOCKS5) "SOCKS5" else "HTTP"
+            "${selected.name} [$kindTag]"
+        }
+    }
+
+    private fun showProxyPicker() {
+        val options = buildList {
+            add(ObsidianPickerOption(id = "", title = directLabel))
+            proxies.forEach { proxy ->
+                add(
+                    ObsidianPickerOption(
+                        id = proxy.id,
+                        title = proxy.name,
+                        subtitle = "${proxy.host}:${proxy.port}",
+                        badge = if (proxy.kind == ProxyKind.SOCKS5) "SOCKS5" else "HTTP",
+                    ),
+                )
+            }
+        }
+        ObsidianFormFields.showOptionPickerDialog(
+            activity = activity,
+            title = activity.getString(R.string.route_proxy_label),
+            options = options,
+            selectedId = selectedProxyId,
+            neutralActionLabel = activity.getString(R.string.proxy_manage_action),
+            onNeutralAction = {
+                ProxyManageDialog.showListDialog(activity) {
+                    refreshProxies(allProfiles)
+                    onProxiesChanged()
+                }
+            },
+            onSelected = { option ->
+                selectedProxyId = option.id
+                refreshProxyDisplay()
+                updateSummaryAndPreview()
+            },
+        )
     }
 
     private fun applyExpandedState() {
         bodyContainer.visibility = if (expanded) View.VISIBLE else View.GONE
         chevron.text = if (expanded) "▾" else "▸"
+        rootView.background = TerminalTheme.borderedBoxBackground(
+            activity,
+            fillColor = TerminalTheme.CANVAS,
+            strokeColor = if (expanded) TerminalTheme.CYAN else TerminalTheme.BORDER,
+            radiusDp = 10f,
+        )
     }
 
     private fun updateSummaryAndPreview() {
@@ -355,15 +377,24 @@ internal class RouteSectionView(
                 .show()
             return
         }
-        val labels = candidates.map { "${it.name}  (${it.user}@${it.host}:${it.port})" }.toTypedArray()
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.route_jump_picker_title)
-            .setItems(labels) { _, which ->
-                val chosen = candidates.getOrNull(which) ?: return@setItems
-                selectedJumpProfileIds.add(chosen.id)
+        val options = candidates.map { candidate ->
+            ObsidianPickerOption(
+                id = candidate.id,
+                title = candidate.name,
+                subtitle = "${candidate.user}@${candidate.host}:${candidate.port}",
+                badge = if (candidate.useMux) "MUX" else "SSH",
+            )
+        }
+        ObsidianFormFields.showOptionPickerDialog(
+            activity = activity,
+            title = activity.getString(R.string.route_jump_picker_title),
+            options = options,
+            selectedId = null,
+            onSelected = { option ->
+                selectedJumpProfileIds.add(option.id)
                 rebuildJumpRows()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+                onContentExpanded(rootView)
+            },
+        )
     }
 }

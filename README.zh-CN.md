@@ -102,10 +102,9 @@ flowchart LR
 
 ## 发布记录
 
-### 当前版本：`v0.4.11`
-- **完整原生 iOS 版发布（与 Android 1:1 交互对齐）**：基于共享 Rust + Metal（`wgpu`）引擎的原生 iOS（`arm64`）WezTerm SSHMUX / 普通 SSH 客户端，完整支持 2×8 Termux 扩展键栏、第 2 页独立 IME Composer 与分 Tab 草稿、GPU 零重排软键盘视口偏移、单/双指智能滚动与捏合缩放、Obsidian Cyan 水滴选择手柄、可复用 SOCKS5/HTTP 代理与 5 跳 SSH Jump、SSH 私钥与 `known_hosts` 管理、`NWPathMonitor` + `muxPing()` 切网探活重连及中英双语实时切换。
-- **免费 iOS 侧载分发与应用内自更新**：CI 自动发布未签名 `.ipa`、`.sha256` 与 `altstore-source.json` 源清单（支持 SideStore / AltStore / TrollStore 免 App Store 安装与更新），并内置多版本 GitHub Release 更新检查、SHA-256 校验与一键唤起侧载器。
-- **全新中英双语文档**：重塑产品定位与对比说明，补充 Windows 现代 TUI（`yazi`、`neovim`、`lazygit`）与单 VPN 跨网穿透指南及 Android / iOS 快速上手说明。
+### 当前版本：`v0.4.12`
+- **连接路由展开与滚动体验优化（Android & iOS）**：Android 展开「网络路由（代理 / 跳板机）」时增加轻量过渡动画与青色边框高亮，并自动平滑滚动使展开区域及新增跳板机完整可见；iOS 添加跳板机后同步平滑滚动保持可见。
+- **全宽统一选项选择器（Android & iOS）**：Android 端代理、SSH 私钥与跳板机选择统一升级为 Tactical Obsidian 居中单选列表弹窗（支持协议角标、地址副标题、青色勾选态，并将「管理代理」整合至弹窗底部、释放代理框全宽）；iOS 端 SSH 私钥与代理同步升级为全宽原生导航列表选择，并将「管理」按钮移至分组标题右侧避免点击冲突。
 
 ---
 
