@@ -91,6 +91,8 @@
 "connection.save_connect" = "Save & Connect";
 "connection.save_profile" = "Save Profile";
 "connection.delete_profile" = "Delete Profile";
+"connection.profile_saved" = "Saved profile %@";
+"connection.profile_deleted" = "Deleted profile %@";
 "connection.import_failed" = "Failed to import key: %@";
 
 /* Proxies */

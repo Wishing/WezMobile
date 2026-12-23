@@ -22,8 +22,12 @@ struct ConnectionSheet: View {
     @State private var showProxySheet: Bool = false
     @State private var showPasteKeySheet: Bool = false
     @State private var showDocumentPicker: Bool = false
+    @State private var hudMessage: String?
+    @State private var hudVisible: Bool = false
+    @State private var hudTask: Task<Void, Never>?
 
     var body: some View {
+        ZStack {
         NavigationStack {
             ScrollViewReader { scrollProxy in
             Form {
@@ -59,7 +63,9 @@ struct ConnectionSheet: View {
 
                     HStack {
                         Button(L10n.tr("connection.save_profile")) {
-                            _ = saveCurrentProfile()
+                            if let saved = saveCurrentProfile() {
+                                showHud(L10n.tr("connection.profile_saved", saved.displayName))
+                            }
                         }
                         .foregroundStyle(TerminalTheme.cyan)
 
@@ -67,12 +73,14 @@ struct ConnectionSheet: View {
 
                         if !editingId.isEmpty && profileStore.profiles.contains(where: { $0.id == editingId }) {
                             Button(L10n.tr("connection.delete_profile"), role: .destructive) {
+                                let deletedName = profileStore.profiles.first(where: { $0.id == editingId })?.displayName ?? name
                                 profileStore.delete(id: editingId)
                                 if let next = profileStore.selectedProfile {
                                     load(next)
                                 } else {
                                     startNewProfile()
                                 }
+                                showHud(L10n.tr("connection.profile_deleted", deletedName))
                             }
                         }
                     }
@@ -118,6 +126,33 @@ struct ConnectionSheet: View {
                     }
                 }
             }
+        }
+        if let hudMessage {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(TerminalTheme.emerald)
+                Text(hudMessage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(TerminalTheme.inkPrimary)
+                    .lineLimit(2)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(TerminalTheme.barPrimary.opacity(0.95))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(TerminalTheme.emerald, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+            .padding(.horizontal, 24)
+            .allowsHitTesting(false)
+            .opacity(hudVisible ? 1 : 0)
+            .scaleEffect(hudVisible ? 1 : 0.92)
+        }
         }
         .preferredColorScheme(.dark)
     }
@@ -371,6 +406,27 @@ struct ConnectionSheet: View {
         let saved = profileStore.upsert(candidate)
         editingId = saved.id
         return saved
+    }
+
+    private func showHud(_ message: String) {
+        hudTask?.cancel()
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        hudVisible = false
+        hudMessage = message
+        hudTask = Task { @MainActor in
+            await Task.yield()
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
+                hudVisible = true
+            }
+            try? await Task.sleep(nanoseconds: 1_250_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.28)) {
+                hudVisible = false
+            }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            hudMessage = nil
+        }
     }
 
     private func saveAndConnect() {

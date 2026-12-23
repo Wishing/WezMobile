@@ -91,6 +91,8 @@
 "connection.save_connect" = "保存并连接";
 "connection.save_profile" = "保存配置";
 "connection.delete_profile" = "删除配置";
+"connection.profile_saved" = "已保存配置 %@";
+"connection.profile_deleted" = "已删除配置 %@";
 "connection.import_failed" = "导入密钥失败：%@";
 
 /* Proxies */

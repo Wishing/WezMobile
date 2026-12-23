@@ -6,13 +6,14 @@ import android.graphics.Typeface
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
-import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -339,25 +340,80 @@ internal object ConnectionDialog {
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f),
             )
         }
-        val savedFeedbackText = TextView(activity).apply {
-            textSize = 12f
-            setTextColor(TerminalTheme.EMERALD)
-            setPadding(0, dp(6), 0, 0)
+        val hudIcon = TextView(activity).apply {
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 0, dp(8), 0)
+        }
+        val hudText = TextView(activity).apply {
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(TerminalTheme.INK_PRIMARY)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val hudToast = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = false
+            isFocusable = false
+            elevation = dp(8).toFloat()
+            setPadding(dp(16), dp(10), dp(18), dp(10))
             visibility = View.GONE
+            addView(hudIcon)
+            addView(hudText)
+        }
+        var hideHudRunnable: Runnable? = null
+        fun showHudToast(
+            message: String,
+            accentColor: Int = TerminalTheme.EMERALD,
+            icon: String = "✓",
+        ) {
+            hideHudRunnable?.let { hudToast.removeCallbacks(it) }
+            hudToast.animate().cancel()
+            hudIcon.text = icon
+            hudIcon.setTextColor(accentColor)
+            hudText.text = message
+            hudToast.background = TerminalTheme.borderedBoxBackground(
+                activity,
+                fillColor = Color.argb(242, 18, 22, 28),
+                strokeColor = accentColor,
+                radiusDp = 12f,
+            )
+            hudToast.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            hudToast.alpha = 0f
+            hudToast.scaleX = 0.92f
+            hudToast.scaleY = 0.92f
+            hudToast.visibility = View.VISIBLE
+            hudToast.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(150L)
+                .start()
+            val dismiss = Runnable {
+                hudToast.animate()
+                    .alpha(0f)
+                    .scaleX(0.96f)
+                    .scaleY(0.96f)
+                    .setDuration(280L)
+                    .withEndAction { hudToast.visibility = View.GONE }
+                    .start()
+            }
+            hideHudRunnable = dismiss
+            hudToast.postDelayed(dismiss, 1350L)
         }
 
         val scrollView = ScrollView(activity)
         val routeSection = RouteSectionView(
             activity = activity,
             onContentExpanded = { sectionRoot ->
-                val scrollToSectionBottom = Runnable {
+                scrollView.post {
                     val targetY = (sectionRoot.bottom - scrollView.height + dp(12)).coerceAtLeast(0)
                     if (targetY > scrollView.scrollY) {
                         scrollView.smoothScrollTo(0, targetY)
                     }
                 }
-                scrollView.post(scrollToSectionBottom)
-                scrollView.postDelayed(scrollToSectionBottom, 180L)
             },
         )
         routeSection.bind(
@@ -414,7 +470,6 @@ internal object ConnectionDialog {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply { topMargin = dp(10) },
             )
-            addView(savedFeedbackText)
         }
 
         fun applyModeUi(useMux: Boolean) {
@@ -462,7 +517,6 @@ internal object ConnectionDialog {
             applyModeUi(profile.useMux)
             refreshKeyDropdown(profile.identityKeyName)
             routeSection.bind(profile.id, profile.proxyId, profile.jumpProfileIds, profiles)
-            savedFeedbackText.visibility = View.GONE
             ProfileStore.setSelectedId(preferences, profile.id)
             updateProfileActionStates()
         }
@@ -483,11 +537,11 @@ internal object ConnectionDialog {
             routeSection.bind(null, "", emptyList(), profiles)
             nameEditText.requestFocus()
             if (showHint) {
-                savedFeedbackText.setTextColor(TerminalTheme.CYAN)
-                savedFeedbackText.setText(R.string.host_profile_new_mode)
-                savedFeedbackText.visibility = View.VISIBLE
-            } else {
-                savedFeedbackText.visibility = View.GONE
+                showHudToast(
+                    activity.getString(R.string.host_profile_new_mode),
+                    accentColor = TerminalTheme.CYAN,
+                    icon = "+",
+                )
             }
             updateProfileActionStates()
         }
@@ -659,9 +713,29 @@ internal object ConnectionDialog {
         }
 
         scrollView.addView(content)
+        val dialogBody = FrameLayout(activity).apply {
+            addView(
+                scrollView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            addView(
+                hudToast,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER,
+                ).apply {
+                    marginStart = dp(24)
+                    marginEnd = dp(24)
+                },
+            )
+        }
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.mux_connection_title)
-            .setView(scrollView)
+            .setView(dialogBody)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.connect_action, null)
             .setNeutralButton(R.string.mux_profile_save, null)
@@ -692,9 +766,7 @@ internal object ConnectionDialog {
                             ProfileStore.setSelectedId(preferences, null)
                             enterNewProfileMode(showHint = false)
                         }
-                        savedFeedbackText.setTextColor(TerminalTheme.EMERALD)
-                        savedFeedbackText.text = activity.getString(R.string.host_profile_deleted, target.name)
-                        savedFeedbackText.visibility = View.VISIBLE
+                        showHudToast(activity.getString(R.string.host_profile_deleted, target.name))
                     }
                     .create()
                 confirmDialog.setOnShowListener {
@@ -710,9 +782,7 @@ internal object ConnectionDialog {
                 if (nameEditText.text.toString().isBlank()) {
                     nameEditText.setText(profile.name)
                 }
-                savedFeedbackText.setTextColor(TerminalTheme.EMERALD)
-                savedFeedbackText.text = activity.getString(R.string.mux_profile_saved, profile.name)
-                savedFeedbackText.visibility = View.VISIBLE
+                showHudToast(activity.getString(R.string.mux_profile_saved, profile.name))
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener attachClick@{
                 val profile = currentProfileOrShowErrors() ?: return@attachClick

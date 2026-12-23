@@ -1,8 +1,6 @@
 package com.wishing.wezmobile
 
 import android.graphics.Typeface
-import android.transition.AutoTransition
-import android.transition.TransitionManager
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -32,18 +30,12 @@ internal class RouteSectionView(
     private var editingProfileId: String? = null
     private var allProfiles: List<ConnectionProfile> = emptyList()
     private var proxies: List<ProxyProfile> = emptyList()
-    private var expanded: Boolean = false
 
     private val directLabel = activity.getString(R.string.proxy_none_direct)
     private val summaryBadge = TextView(activity).apply {
         textSize = 10.5f
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         setPadding(dp(6), dp(2), dp(6), dp(2))
-    }
-    private val chevron = TextView(activity).apply {
-        textSize = 13f
-        setTextColor(TerminalTheme.INK_MUTED)
-        setPadding(dp(6), 0, 0, 0)
     }
     private val previewBanner = TextView(activity).apply {
         textSize = 11f
@@ -106,20 +98,6 @@ internal class RouteSectionView(
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
             )
             addView(summaryBadge)
-            addView(chevron)
-            setOnClickListener {
-                val sectionRoot = this@RouteSectionView.rootView
-                val transitionRoot: ViewGroup = (sectionRoot.parent as? ViewGroup) ?: sectionRoot
-                TransitionManager.beginDelayedTransition(
-                    transitionRoot,
-                    AutoTransition().apply { duration = 160L },
-                )
-                expanded = !expanded
-                applyExpandedState()
-                if (expanded) {
-                    onContentExpanded(sectionRoot)
-                }
-            }
         }
 
         val jumpLabel = TextView(activity).apply {
@@ -149,7 +127,6 @@ internal class RouteSectionView(
 
         rootView.addView(header)
         rootView.addView(bodyContainer)
-        applyExpandedState()
     }
 
     fun bind(
@@ -163,10 +140,8 @@ internal class RouteSectionView(
         this.selectedProxyId = proxyId
         this.selectedJumpProfileIds.clear()
         this.selectedJumpProfileIds.addAll(jumpProfileIds)
-        this.expanded = proxyId.isNotBlank() || jumpProfileIds.isNotEmpty()
         refreshProxies(allProfiles)
         rebuildJumpRows()
-        applyExpandedState()
     }
 
     fun refreshProxies(allProfiles: List<ConnectionProfile>) {
@@ -220,17 +195,6 @@ internal class RouteSectionView(
                 refreshProxyDisplay()
                 updateSummaryAndPreview()
             },
-        )
-    }
-
-    private fun applyExpandedState() {
-        bodyContainer.visibility = if (expanded) View.VISIBLE else View.GONE
-        chevron.text = if (expanded) "▾" else "▸"
-        rootView.background = TerminalTheme.borderedBoxBackground(
-            activity,
-            fillColor = TerminalTheme.CANVAS,
-            strokeColor = if (expanded) TerminalTheme.CYAN else TerminalTheme.BORDER,
-            radiusDp = 10f,
         )
     }
 

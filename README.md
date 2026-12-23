@@ -102,9 +102,9 @@ Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed 
 
 ## Releases
 
-### Current Release: `v0.4.12`
-- **Smoother Connection Route Expansion (Android & iOS)**: Expanding the Proxy / SSH Jump section on Android now plays a subtle transition, highlights the active route card, and smoothly scrolls the dialog so expanded controls and newly added jump hops stay clearly visible; iOS similarly scrolls newly added jump hops into view.
-- **Unified Full-Width Option Pickers (Android & iOS)**: Replaced narrow system dropdowns on Android with a unified Tactical Obsidian option picker dialog (with protocol/host subtitles, badges, checkmarks, and an integrated Manage Proxies action) for Proxy, SSH Private Key, and Jump Host selection; iOS now uses full-width native navigation pickers for SSH Private Key and Proxy with a dedicated header Manage button.
+### Current Release: `v0.4.13`
+- **Always-Visible Connection Route Section (Android & iOS)**: The Proxy & SSH Jump section in the Connect Host dialog is now expanded by default on Android (matching iOS) so routing options are visible at a glance with fewer taps.
+- **Centered HUD Save & Delete Feedback (Android & iOS)**: Saving or deleting a host profile now displays a centered Tactical Obsidian HUD toast with fade animation and haptic feedback on both Android and iOS, re-triggering cleanly on repeated saves so feedback is never obscured.
 
 ---
 
