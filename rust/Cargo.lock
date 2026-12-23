@@ -3964,10 +3964,19 @@ dependencies = [
 name = "wezmobile-ios"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "dirs-next",
  "log",
+ "raw-window-handle",
+ "serde_json",
  "wezmobile-core",
+ "wezmobile-font",
+ "wezmobile-mux",
  "wezmobile-render",
  "wezmobile-runtime",
+ "wezmobile-ssh",
+ "wezterm-blob-leases",
+ "wezterm-term",
 ]
 
 [[package]]

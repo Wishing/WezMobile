@@ -1,0 +1,366 @@
+import SwiftUI
+
+struct ConnectionSheet: View {
+    @ObservedObject var profileStore: ProfileStore
+    @ObservedObject var proxyStore: ProxyStore
+    let onConnect: (ConnectionProfile) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var editingId: String = ""
+    @State private var name: String = ""
+    @State private var host: String = ""
+    @State private var user: String = ""
+    @State private var portText: String = "22"
+    @State private var useMux: Bool = true
+    @State private var remoteWeztermPath: String = "wezterm"
+    @State private var identityKeyName: String = ""
+    @State private var proxyId: String = ""
+    @State private var jumpProfileIds: [String] = []
+
+    @State private var keyNames: [String] = []
+    @State private var errorText: String?
+    @State private var showProxySheet: Bool = false
+    @State private var showPasteKeySheet: Bool = false
+    @State private var showDocumentPicker: Bool = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                savedProfilesSection
+                endpointSection
+                muxSection
+                identitySection
+                routeSection
+
+                if let errorText {
+                    Section {
+                        Text(errorText)
+                            .font(.caption)
+                            .foregroundStyle(TerminalTheme.crimson)
+                    }
+                }
+
+                Section {
+                    Button {
+                        saveAndConnect()
+                    } label: {
+                        HStack {
+                            Spacer()
+                            Label(L10n.tr("connection.save_connect"), systemImage: "bolt.horizontal.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(TerminalTheme.inkOnAccent)
+                            Spacer()
+                        }
+                        .padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(TerminalTheme.cyan))
+                    }
+                    .listRowBackground(Color.clear)
+
+                    HStack {
+                        Button(L10n.tr("connection.save_profile")) {
+                            _ = saveCurrentProfile()
+                        }
+                        .foregroundStyle(TerminalTheme.cyan)
+
+                        Spacer()
+
+                        if !editingId.isEmpty && profileStore.profiles.contains(where: { $0.id == editingId }) {
+                            Button(L10n.tr("connection.delete_profile"), role: .destructive) {
+                                profileStore.delete(id: editingId)
+                                if let next = profileStore.selectedProfile {
+                                    load(next)
+                                } else {
+                                    startNewProfile()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(TerminalTheme.canvas)
+            .navigationTitle(L10n.tr("connection.sheet_title"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.tr("common.close")) { dismiss() }
+                        .foregroundStyle(TerminalTheme.inkMuted)
+                }
+            }
+            .onAppear {
+                refreshKeys()
+                if let selected = profileStore.selectedProfile {
+                    load(selected)
+                } else {
+                    startNewProfile()
+                }
+            }
+            .sheet(isPresented: $showProxySheet) {
+                ProxyManageSheet(proxyStore: proxyStore, profileStore: profileStore)
+            }
+            .sheet(isPresented: $showPasteKeySheet) {
+                PasteKeySheet { savedName in
+                    refreshKeys()
+                    identityKeyName = savedName
+                }
+            }
+            .sheet(isPresented: $showDocumentPicker) {
+                DocumentPickerView { url in
+                    do {
+                        let savedName = try SshKeyStore.importKey(from: url)
+                        refreshKeys()
+                        identityKeyName = savedName
+                        errorText = nil
+                    } catch {
+                        errorText = L10n.tr("connection.import_failed", error.localizedDescription)
+                    }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private var savedProfilesSection: some View {
+        Section(L10n.tr("connection.section.profiles")) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(profileStore.profiles) { profile in
+                        let isSelected = profile.id == editingId
+                        Button {
+                            profileStore.selectProfile(profile.id)
+                            load(profile)
+                        } label: {
+                            Text(profile.displayName)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(isSelected ? TerminalTheme.inkOnAccent : TerminalTheme.inkPrimary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(
+                                    Capsule().fill(isSelected ? TerminalTheme.cyan : TerminalTheme.barSecondary)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button {
+                        startNewProfile()
+                    } label: {
+                        Label(L10n.tr("connection.new"), systemImage: "plus")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(TerminalTheme.cyan)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Capsule().stroke(TerminalTheme.cyan, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    private var endpointSection: some View {
+        Section(L10n.tr("connection.section.server")) {
+            TextField(L10n.tr("connection.profile_name"), text: $name)
+                .autocorrectionDisabled()
+            TextField(L10n.tr("connection.host"), text: $host)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(.system(.body, design: .monospaced))
+            TextField(L10n.tr("connection.username"), text: $user)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .font(.system(.body, design: .monospaced))
+            TextField(L10n.tr("connection.port"), text: $portText)
+                .keyboardType(.numberPad)
+                .font(.system(.body, design: .monospaced))
+        }
+    }
+
+    private var muxSection: some View {
+        Section {
+            Toggle(L10n.tr("connection.use_mux"), isOn: $useMux)
+                .tint(TerminalTheme.cyan)
+            if useMux {
+                TextField(L10n.tr("connection.remote_wezterm_path"), text: $remoteWeztermPath)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(.body, design: .monospaced))
+            }
+        } header: {
+            Text(L10n.tr("connection.section.session_mode"))
+        } footer: {
+            if useMux {
+                Text(L10n.tr("connection.remote_path_hint"))
+            }
+        }
+    }
+
+    private var identitySection: some View {
+        Section(L10n.tr("connection.section.identity")) {
+            Picker(L10n.tr("connection.private_key"), selection: $identityKeyName) {
+                Text(L10n.tr("connection.key_none")).tag("")
+                ForEach(keyNames, id: \.self) { key in
+                    Text(key).tag(key)
+                }
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    showDocumentPicker = true
+                } label: {
+                    Label(L10n.tr("connection.import_short"), systemImage: "doc.badge.plus")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(TerminalTheme.cyan)
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Button {
+                    showPasteKeySheet = true
+                } label: {
+                    Label(L10n.tr("connection.paste_short"), systemImage: "doc.on.clipboard")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(TerminalTheme.cyan)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var routeSection: some View {
+        Section(L10n.tr("connection.section.route")) {
+            HStack {
+                Picker(L10n.tr("connection.proxy"), selection: $proxyId) {
+                    Text(L10n.tr("connection.proxy_direct")).tag("")
+                    ForEach(proxyStore.proxies) { proxy in
+                        Text(proxy.displayName).tag(proxy.id)
+                    }
+                }
+                Button(L10n.tr("connection.manage")) {
+                    showProxySheet = true
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(TerminalTheme.cyan)
+                .buttonStyle(.plain)
+            }
+
+            if !jumpProfileIds.isEmpty {
+                ForEach(Array(jumpProfileIds.enumerated()), id: \.offset) { index, jumpId in
+                    HStack {
+                        Text("\(index + 1).")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(TerminalTheme.inkMuted)
+                        Text(profileStore.profiles.first(where: { $0.id == jumpId })?.displayName ?? jumpId)
+                            .font(.subheadline)
+                            .foregroundStyle(TerminalTheme.inkPrimary)
+                        Spacer()
+                        Button {
+                            jumpProfileIds.remove(at: index)
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .foregroundStyle(TerminalTheme.crimson)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            let candidates = profileStore.profiles.filter { candidate in
+                candidate.id != editingId &&
+                !jumpProfileIds.contains(candidate.id) &&
+                TransportResolver.canAddAsJump(
+                    targetId: editingId.isEmpty ? "__new__" : editingId,
+                    candidateJumpId: candidate.id,
+                    currentJumpIds: jumpProfileIds,
+                    profiles: profileStore.profiles
+                )
+            }
+
+            if !candidates.isEmpty && jumpProfileIds.count < TransportResolver.maxJumpHops {
+                Menu {
+                    ForEach(candidates) { candidate in
+                        Button(candidate.displayName) {
+                            jumpProfileIds.append(candidate.id)
+                        }
+                    }
+                } label: {
+                    Label(L10n.tr("connection.add_jump_host"), systemImage: "plus.circle")
+                        .font(.subheadline)
+                        .foregroundStyle(TerminalTheme.cyan)
+                }
+            }
+        }
+    }
+
+    private func refreshKeys() {
+        keyNames = SshKeyStore.listKeyNames()
+        if !identityKeyName.isEmpty && !keyNames.contains(identityKeyName) {
+            identityKeyName = ""
+        }
+    }
+
+    private func startNewProfile() {
+        editingId = UUID().uuidString
+        name = ""
+        host = ""
+        user = ""
+        portText = "22"
+        useMux = true
+        remoteWeztermPath = "wezterm"
+        identityKeyName = ""
+        proxyId = ""
+        jumpProfileIds = []
+        errorText = nil
+    }
+
+    private func load(_ profile: ConnectionProfile) {
+        editingId = profile.id
+        name = profile.name
+        host = profile.host
+        user = profile.user
+        portText = String(profile.port)
+        useMux = profile.useMux
+        remoteWeztermPath = profile.remoteWeztermPath.isEmpty ? "wezterm" : profile.remoteWeztermPath
+        identityKeyName = profile.identityKeyName
+        proxyId = profile.proxyId
+        jumpProfileIds = profile.jumpProfileIds
+        errorText = nil
+    }
+
+    private func buildCandidate() -> ConnectionProfile? {
+        let port = Int(portText.trimmingCharacters(in: .whitespaces)) ?? 0
+        let candidate = ConnectionProfile(
+            id: editingId.isEmpty ? UUID().uuidString : editingId,
+            name: name,
+            host: host,
+            user: user,
+            port: port,
+            remoteWeztermPath: remoteWeztermPath,
+            identityKeyName: identityKeyName,
+            useMux: useMux,
+            proxyId: proxyId,
+            jumpProfileIds: jumpProfileIds
+        )
+        if let validationError = candidate.validate() {
+            errorText = validationError
+            return nil
+        }
+        errorText = nil
+        return candidate
+    }
+
+    private func saveCurrentProfile() -> ConnectionProfile? {
+        guard let candidate = buildCandidate() else { return nil }
+        let saved = profileStore.upsert(candidate)
+        editingId = saved.id
+        return saved
+    }
+
+    private func saveAndConnect() {
+        guard let saved = saveCurrentProfile() else { return }
+        dismiss()
+        onConnect(saved)
+    }
+}

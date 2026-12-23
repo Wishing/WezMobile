@@ -2,9 +2,9 @@
 
 # WezMobile
 
-**AI 时代的移动终端，不妥协。**
+**随时随地，带着你最爱的 WezTerm。**
 
-专为在手机上远程运行 Windows 版 **Claude Code**、**Antigravity CLI（`agy`）**、**Codex**、**OpenCode** 打造的原生 WezTerm SSHMUX 客户端 —— 告别 ConPTY 花屏，告别锁屏断连。
+Android 和 iOS 的原生 WezTerm 客户端，用手机也能找回终端手感，支持代理和多跳组合，无缝衔接 AI 代理会话。
 
 <p>
   <a href="README.md">English</a> | <strong>简体中文</strong>
@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://github.com/Wishing/WezMobile/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/Wishing/WezMobile?style=flat-square&color=39c5cf" /></a>
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20%7C%20iOS%20(%E8%A7%84%E5%88%92%E4%B8%AD)-3fb950?style=flat-square" />
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20%7C%20iOS%20arm64-3fb950?style=flat-square" />
   <img alt="Renderer" src="https://img.shields.io/badge/renderer-Rust%20%2B%20wgpu%20(Vulkan%20%2F%20Metal)-orange?style=flat-square" />
   <img alt="Protocol" src="https://img.shields.io/badge/SSHMUX-Codec%2042--45-6c5ce7?style=flat-square" />
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" /></a>
@@ -24,108 +24,110 @@
 
 ## 为什么是 WezMobile？
 
-现代 AI 编程 Agent 已全面演进为重度全屏 TUI：TrueColor 主题、流式 Diff、Nerd Fonts 图标、备用屏幕、滚轮交互以及长达数十分钟的多步骤任务。但在 **Windows** 上，传统手机远程方案很快就会崩溃：
+### 1. Windows 下无可替代的现代 TUI 与文件工作流
+哪怕已有 Antigravity Mobile 这类官方 AI 客户端，一旦需要**目录级浏览文件（`yazi` 内联图片预览）、查看日志与 Diff（`lazygit` / `bat`）、快速编辑代码或配置（`neovim` / `hx`）**，没有真正的现代终端根本做不到。
 
-- **裸 SSH（`cmd` / `pwsh`）**：手机息屏或切网立刻丢会话；Windows ConPTY 经常导致重绘花屏、尺寸错乱、按键丢失。
-- **Windows 下的 `tmux` / `zellij` / `rmux`**：要么缺少原生支持，要么叠在 MSYS2 / WSL / ConPTY 多层转译之上，Unicode 宽度、颜色与鼠标滚轮残缺不全。
-- **WezMobile + `wezterm-mux-server`**：通过 WezTerm 二进制多路复用协议（Codec）直接同步结构化终端状态，在手机端由原生 GPU（`wgpu`）独立渲染 —— 干净、持久、锐利，从根本上解决现代 AI Agent TUI 的移动端体验。
+而在 **Windows** 上，传统 SSH 客户端（`Termius`、`Termux`、`Blink Shell`）绕不开 `sshd` + ConPTY：内联图片协议失效、重绘花屏错位、锁屏断连丢会话，且没有原生的 `tmux` / `mosh`。**WezMobile + `wezterm-mux-server`** 直接走 WezTerm 二进制 SSHMUX 协议（Codec 42–45），在手机 GPU 上原生渲染结构化终端状态与内联图片，与桌面端 WezTerm 共享同一个活会话。
 
-| 能力维度 | 裸 SSH（`cmd` / `pwsh`） | Windows 下的 `tmux` / `zellij` | Termux + 裸 SSH | **WezMobile（`SSHMUX`）** |
-| :--- | :---: | :---: | :---: | :---: |
-| 会话持久化（锁屏 / Wi-Fi↔5G） | ❌ | ⚠️ 仅限 WSL / MSYS2 | ❌ | ✅ 原生 `wezterm-mux-server` |
-| 现代 TUI 完整度（Claude Code / `agy`） | ❌ ConPTY 易花屏 | ⚠️ 多层转译易错位 | ❌ 受限于 ConPTY | ✅ 客户端原生 GPU 渲染 |
-| 摆脱 Windows Console / ConPTY | ❌ | ❌ | ❌ | ✅ 二进制 Mux 协议（Codec） |
-| 全屏 TUI 滚轮与历史回滚 | ⚠️ 受限 | ⚠️ 配置繁琐 | ⚠️ 基础 | ✅ 单指智能 / 双指强制 + 惯性滚动 |
-| 多行 AI 提示词（`Shift+Enter`） | ❌ | ❌ | ⚠️ 需手动调教 | ✅ 原生 CSI-u（`\x1b[13;2u`） |
-| 手机竖屏单手体验 | ❌ 桌面优先 | ❌ | ⚠️ 通用定位 | ✅ 专为移动端打磨的黑曜石 UI |
+### 2. 打破手机单 VPN 限制，AI Agent 始终跑在稳定出口 IP
+手机系统同一时间只能启用**一个 VPN 槽位**：开了 ZeroTier、Tailscale、WireGuard 或公司内网 VPN，日常外网代理就被迫断开；切回代理 VPN，家里或公司开发机又连不上了。
+
+WezMobile 把跨网穿透放进应用内部：串联 **SOCKS5 / HTTP CONNECT 代理 + 最多 5 跳 SSH Jump**，完全不干扰手机系统网络。同时 **Claude Code**、**Codex**、**OpenCode**、**`agy`** 始终运行在远端主机的固定干净出口 IP 上，手机切 5G / Wi-Fi 也不会触发 AI 账号风控。
 
 ```mermaid
 flowchart LR
-    Phone["移动端 · WezMobile\n(Termux 风格输入 + Rust / wgpu)"] <-->|"SSH 隧道 +\n二进制 Mux 协议\n(Codec 42–45)"| Host["Windows / Linux / macOS 主机\nwezterm-mux-server\n(Claude Code · agy · Codex · pwsh)"]
+    Phone["Android / iOS · WezMobile\n(不占用手机系统 VPN 槽位)"] -->|"应用内 SOCKS5 / HTTP\n+ 最多 5 跳 SSH Jump"| Host["Windows / Linux / macOS\nwezterm-mux-server\n(yazi · neovim · lazygit · AI Agent)"]
 ```
 
+| 能力维度 | 官方 AI 移动客户端 | Termius / 商业 SSH | Blink Shell（Mosh） | Termux + 裸 SSH | **WezMobile（`SSHMUX`）** |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| 文件浏览与快速编辑（`yazi` / `neovim`） | ❌ 纯对话界面 | ⚠️ Win 受限 ConPTY | ⚠️ 无 Win 原生 Mosh | ⚠️ Win 受限 ConPTY | ✅ 原生 `wezterm-mux-server` |
+| 内联图片预览（`yazi` Kitty / iTerm2） | ❌ | ❌ | ❌ | ❌ | ✅ 客户端 GPU `wgpu` 渲染 |
+| 内置代理 + 5 跳 SSH Jump 穿透 | ❌ 依赖云中转 | 💰 需付费订阅 | ❌ UDP 过不了代理 | ⚠️ 手写 `ssh_config` | ✅ 免费图形化 + 自动继承代理 |
+| 与桌面端 WezTerm 共享活会话 | ❌ | ❌ | ❌ | ❌ | ✅ 二进制 Mux（Codec 42–45） |
+| AI TUI 手感（`Shift+Enter`/输入法/复制） | ✅ 仅限自家 | ❌ 通用终端 | ❌ 通用终端 | ⚠️ 需自行调教 | ✅ CSI-u + 零重排 IME + 智能复制 |
+| Android & iOS 双端 + 开源 | ❌ 闭源 | ❌ 闭源 | ❌ 仅 iOS 付费 | ❌ 仅 Android | ✅ 双端同核，GPL-3.0 开源 |
+
 ---
 
-## 核心亮点
+## 核心能力
 
-### 1. 原生 GPU 渲染与全协议兼容
-- **`wgpu` 硬件加速渲染**（Android 使用 Vulkan；已为即将到来的 iOS 版做好 Metal 共享内核准备）。
-- 内置 **MesloLGS Nerd Font Mono** 与 **Noto Sans Math** 回退字体，图标、制表符与中文对齐锐利准确。
+### 1. 跨网穿透与断网韧性
+- **可复用 SOCKS5 / HTTP CONNECT 代理**：支持可选认证与远端 DNS 解析，SSHMUX 与普通 SSH 全面生效。
+- **最多 5 跳 SSH Jump 跳板链**：直接引用已有主机配置串联跳板，内置环路检测、最外层代理自动继承、分跳指纹与认证提示。
+- **切网探活不误断**：Wi-Fi ↔ 5G ↔ VPN 切换时先发 `muxPing()` 探活，真连接不断开；真断线后按 `1/2/4/8/15/30s` 指数退避自动重连并恢复原 Tab。
+
+### 2. 原生 GPU 渲染与完整现代 TUI 体验
+- 共享 **Rust + `wgpu`** 渲染核心（Android 使用 **Vulkan**，iOS 使用 **Metal**）。
+- 原生支持 **Kitty 与 iTerm2 内联图片协议**，手机远程跑 **`yazi`** 看图依然锐利。
+- 内置 **MesloLGS Nerd Font Mono** 与 **Noto Sans Math** 回退字体，图标、制表符与中文精确对齐。
 - 兼容 **SSHMUX Codec `42–45`**，新旧版本 WezTerm 服务端无缝连接。
 
-### 2. 为 AI Agent 打造的 2×8 双刻扩展键栏
-- 点击终端任意位置即可唤起系统输入法（`TYPE_NULL`，中文、语音、滑动输入顺滑跟手）。
-- 纯黑无边框双页可滑动 **Extra Keys** 工具栏：
-  - **第 1 页**：`ESC SHIF ALT — HOME ↑ END PGUP` / `TAB CTRL DEL / ← ↓ → PGDN`，`SHIF`/`CTRL`/`ALT` 支持单击一次生效与长按锁定，方向键 / `DEL` / `PGUP` / `PGDN` 支持 80ms 连发，上滑符号采用硬件风右上角小角标提示（`ESC→~`、`TAB→:`、`—→|`、`HOME→\`、`/→?`、`END→粘贴`）。
-  - **完整 Shift 组合键编码**：原生 CSI-u `Shift+Enter`（`\x1b[13;2u`）完美支持 Claude Code / Antigravity CLI 多行换行输入，`Shift+Tab`（`\x1b[Z`）一键切换模式，同时支持 `Shift+方向键`。
-  - **第 2 页**（左滑切换）：纯黑单行独立输入框，回车直接发送（留空发送 `\r`）。
+### 3. 为移动端打磨的终端手感
+- **2×8 Termux 风格扩展键栏**（第 1 页）：`ESC SHIF ALT — HOME ↑ END PGUP` / `TAB CTRL DEL / ← ↓ → PGDN`，`SHIF`/`CTRL`/`ALT` 支持单击与长按锁定，80ms 连发、轻触震动与右上角上滑角标（`~`、`:`、`|`、`\`、`?`、`粘贴`）。
+- **完整 Shift 组合键编码**：原生 CSI-u `Shift+Enter`（`\x1b[13;2u`）、`Shift+Tab`（`\x1b[Z`）与 `Shift+方向键`。
+- **第 2 页独立 IME Composer**：按 Tab 独立保留草稿，中文拼音、语音、滑动输入顺滑跟手。
+- **GPU 零重排输入法偏移**：弹出软键盘保持终端画布全屏高度，只上移光标视口，杜绝 Windows ConPTY 滚屏风暴。
+- **AI 输入框智能识别与水滴手柄**：Obsidian Cyan 44pt 大热区手柄、交叉翻转、固定节奏边缘自动滚选、软换行智能复制、链接识别与视口文本导出。
+- **单指智能 / 双指强制滚动**：自动识别 `yazi`、`lazygit`、`vim`、`agy` 转发滚轮事件，双指随时强制翻看历史；捏合缩放（`50%–200%`）松手后再同步远端 PTY。
 
-### 3. 桌面级触控滚动手感
-- **单指智能滚动**：自动识别远端 TUI（`agy`、`vim`、`lazygit`、`htop`）转发滚轮事件，普通终端无缝回退为滚动本地历史记录 —— 零滚动条干扰。
-- **双指强制翻历史**：在全屏 TUI 中随时双指滑动回看终端输出历史。
-- **原生 `OverScroller` 惯性减速**：逐帧物理惯性曲线，轻触即停，跟手度随终端缩放动态匹配。
-- **首次连接手势引导**：60fps 原生 Canvas 动画卡片直观演示，设置页随时可重看。
-
-### 4. Profile-first 多主机与 SSH 私钥中心
-- **极简单行 `44dp` 战术顶栏**：左侧 `● ◀ 1/2 ▶ + ×`，右侧 `⚙` 与 `分离` / `+`，把每一寸屏幕留给终端。
-- **顶部多主机配置栏**：双行富信息快速切换（`名字` + `[MUX]/[SSH]` 标签 + `user@host:port`），支持行内 `+` 新建、二次确认删除、原地改名不产生重复条目，点击连接自动保存。
-- **交互式路径 `?` 说明**：点击「远程 WezTerm 路径」旁的 `?` 徽标即可查看 `PATH`、Windows 反斜杠/空格路径与 Linux/macOS 示例，默认及留空均兜底为 `wezterm`。
-- **独立 SSH 私钥管理**：设置页内支持完整的增 / 删 / 改（改名或替换私钥内容时自动同步所有主机配置引用，删除时自动清理失效引用）。
-
-### 5. 为长时间 AI 任务保活
-- **轻量静音前台保活**：活跃 SSH / SSHMUX 会话期间自动启用前台保活服务（适配 Android 14/15 `specialUse`），切后台或锁屏不再轻易断连。
-- **连接时屏幕常亮**：自动开启 `FLAG_KEEP_SCREEN_ON`，盯 Agent 跑测试或流式输出不用频繁点亮屏幕。
-
-### 6. 开箱即用
-- **Tactical Obsidian 全暗色体系**：`#0B0E14` / `#11161F` / `#151B26` 分层、1dp `#232B38` 细线描边、终端青 `#39C5CF` 强调色；浅色系统主题下状态栏时间/信号依然保持清晰白字。
-- **中英双语自适应**：界面与弹窗文案 100% 对齐，支持应用内随时切换。
-- **应用内自升级**：每日静默检查 GitHub Releases、实时进度条、**SHA-256** 完整性校验，以及限高独立滚动的更新日志弹窗。
+### 4. 双端统一、密钥中心与自更新
+- **Tactical Obsidian 全暗色界面**（`#0B0E14` / `#11161F` / `#39C5CF`），Android 与 iOS 100% 中英双语实时切换。
+- **独立 SSH 私钥管理**：支持导入、粘贴、编辑、删除与 `known_hosts` 清理（`0600` 权限，iOS 排除 iCloud 备份）。
+- **多版本应用内更新器**：24h 节流检查 GitHub Releases、聚合最多 6 个版本双语日志、**SHA-256** 校验，校验通过后支持系统安装（Android）或一键唤起 SideStore / AltStore / TrollStore / 分享 `.ipa`（iOS）。
 
 ---
 
-## 快速上手（2 分钟连上 Windows）
+## 快速上手
 
-1. **安装 APK**：从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-v0.4.8-android-arm64.apk`（支持 `arm64-v8a`；iOS 版本即将推出）。
-2. **准备远端主机**：确保 Windows / Linux / macOS 主机已启用 OpenSSH Server（`sshd`）并安装了 WezTerm（`wezterm-mux-server`）。
-3. **导入 SSH 私钥**：在连接弹窗或「设置 → SSH 私钥」中导入或粘贴私钥。
-4. **远程 WezTerm 路径**（*不要双写 `\\`，也不要自己加引号*）：
+### Android
+从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-vX.Y.Z-android-arm64.apk`（`arm64-v8a`）。
+
+### iOS（免 App Store，零成本）
+- **SideStore / AltStore**（推荐）：添加源链接 `https://github.com/Wishing/WezMobile/releases/latest/download/altstore-source.json`。
+- **TrollStore**：直接从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 安装 `WezMobile-vX.Y.Z-ios-arm64-unsigned.ipa`。
+- **Xcode 自编译**：克隆仓库后用 `xcodegen` 生成 `ios/WezMobile.xcodeproj`，选择你的免费 Apple ID 签名即可真机运行。
+
+### 远端主机配置
+确保远端 Windows / Linux / macOS 已启用 OpenSSH Server（`sshd`）并安装 WezTerm（`wezterm-mux-server`），然后填写 **远程 WezTerm 路径**（*不要双写 `\\`，也不要自己加引号*）：
 
 | 远端系统 / 场景 | 推荐填法 | 说明 |
 | :--- | :--- | :--- |
-| **已加入系统 `PATH`**（最推荐） | `wezterm` | Windows / Linux / macOS 通用（如 Scoop `shims` 已在 `sshd` 的 `PATH` 中）。 |
+| **已加入系统 `PATH`**（最推荐） | `wezterm` | Windows / Linux / macOS 通用。 |
 | **Windows 路径（无空格）** | `C:\Users\Admin\scoop\apps\wezterm\current\wezterm.exe` | 直接写**单个** `\`，不要加引号。 |
-| **Windows 路径（含空格）** | `C:\Program Files\WezTerm\wezterm.exe` | 客户端自动加双引号；若 `sshd` 默认 Shell 为 `pwsh`，建议加入 `PATH` 或填 `C:\Progra~1\WezTerm\wezterm.exe`。 |
-| **Linux / macOS 路径** | `/usr/bin/wezterm` 或 `/home/<user>/.local/bin/wezterm` | 未加入 `PATH` 时请写完整路径，不要用 `~`。 |
+| **Windows 路径（含空格）** | `C:\Program Files\WezTerm\wezterm.exe` | 客户端自动加引号；若 `sshd` 默认 Shell 为 `pwsh`，建议加入 `PATH` 或填 `C:\Progra~1\WezTerm\wezterm.exe`。 |
+| **Linux / macOS 路径** | `/usr/bin/wezterm` 或 `/home/<user>/.local/bin/wezterm` | 未加入 `PATH` 时写完整路径，不要用 `~`。 |
 
 ---
 
-## 发布记录与路线图
+## 发布记录
 
-### 当前版本：`v0.4.10`
-- **原生代理支持（SOCKS5 / HTTP）**：新增可复用的网络代理预设管理（支持 SOCKS5 用户名/密码认证与远端 DNS 解析，以及 HTTP CONNECT Basic 认证），可在设置页或连接弹窗中便捷配置，WezTerm SSHMUX 与普通 SSH 模式全面生效。
-- **多跳 SSH Jump（跳板机链路）**：支持引用已有主机配置串联最多 5 跳跳板机，内置环路检测、最外层跳板代理自动继承、分跳指纹与认证提示以及断网自动重连完整保留。
-
-### 接下来规划
-- **iOS 客户端**：基于同一套共享 Rust 核心（`wezmobile-*`）打造的原生 Swift / SwiftUI + Metal 版本。
+### 当前版本：`v0.4.11`
+- **完整原生 iOS 版发布（与 Android 1:1 交互对齐）**：基于共享 Rust + Metal（`wgpu`）引擎的原生 iOS（`arm64`）WezTerm SSHMUX / 普通 SSH 客户端，完整支持 2×8 Termux 扩展键栏、第 2 页独立 IME Composer 与分 Tab 草稿、GPU 零重排软键盘视口偏移、单/双指智能滚动与捏合缩放、Obsidian Cyan 水滴选择手柄、可复用 SOCKS5/HTTP 代理与 5 跳 SSH Jump、SSH 私钥与 `known_hosts` 管理、`NWPathMonitor` + `muxPing()` 切网探活重连及中英双语实时切换。
+- **免费 iOS 侧载分发与应用内自更新**：CI 自动发布未签名 `.ipa`、`.sha256` 与 `altstore-source.json` 源清单（支持 SideStore / AltStore / TrollStore 免 App Store 安装与更新），并内置多版本 GitHub Release 更新检查、SHA-256 校验与一键唤起侧载器。
+- **全新中英双语文档**：重塑产品定位与对比说明，补充 Windows 现代 TUI（`yazi`、`neovim`、`lazygit`）与单 VPN 跨网穿透指南及 Android / iOS 快速上手说明。
 
 ---
 
 ## 从源码构建与 CI
 
-每次推送 `v*` 标签都会通过 [`.github/workflows/release.yml`](.github/workflows/release.yml) 自动执行单元测试、正式签名编译 Release APK 并发布至 GitHub Releases。
+每次推送 `v*` 标签都会通过 [`.github/workflows/release.yml`](.github/workflows/release.yml)（Android）和 [`.github/workflows/ios-ci.yml`](.github/workflows/ios-ci.yml)（iOS）自动构建发布。
 
-### Linux / macOS
-需要 Android SDK（`37.0`）、NDK `27.3.13750724`、JDK 21、Rust stable、`aarch64-linux-android` 与 `cargo-ndk`：
-
-```bash
-cd android && ./gradlew :app:testDebugUnitTest :app:assembleRelease
-```
+- **Android**：需 Android SDK（`37.0`）、NDK `27.3.13750724`、JDK 21、Rust stable、`aarch64-linux-android` 与 `cargo-ndk`：
+  ```bash
+  cd android && ./gradlew :app:testDebugUnitTest :app:assembleRelease
+  ```
+- **iOS**：需 macOS、Xcode 16+、XcodeGen、Rust stable 与 `aarch64-apple-ios`：
+  ```bash
+  bash ios/Scripts/run-swift-logic-tests.sh
+  bash ios/Scripts/build-rust-ios.sh
+  xcodegen generate --spec ios/project.yml --project ios
+  bash ios/Scripts/package-unsigned-ipa.sh
+  ```
 
 ---
 
 ## 致谢
-
-感谢以下开源项目为 WezMobile 提供的技术基石与设计灵感：
 
 - **[wezterm/wezterm](https://github.com/wezterm/wezterm)** —— 提供了优秀的终端模型、字体整形、渲染栈与二进制 Mux 协议。
 - **[wyyyz1937365497/WezTerm_Android](https://github.com/wyyyz1937365497/WezTerm_Android)** —— 为 Android 原生 Rust/`wgpu` 渲染管线与 SSHMUX 客户端架构打下了早期基础与灵感来源。
@@ -135,9 +137,7 @@ cd android && ./gradlew :app:testDebugUnitTest :app:assembleRelease
 
 ## 开源协议、品牌声明与官方渠道
 
-- **源码开源协议**：本项目源码基于 **[GNU General Public License v3.0（GPL-3.0）](LICENSE)** 开源。
-- **品牌与上架声明**：**WezMobile** 名称、应用图标/Logo 以及包名标识（`com.wishing.wezmobile`）保留全部权利（All Rights Reserved），不包含在 GPL-3.0 授权范围内；未经书面授权，禁止使用源码编译并以同名、同图标或同包名上架任何应用市场，详见 [`TRADEMARK.md`](TRADEMARK.md)。
-- **官方发布渠道**：官方签名版本目前仅通过 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 发布（未来若上架 Google Play / App Store 等官方商店，将在本仓库 README 中统一公示）；其余渠道出现的同名安装包均非官方发布。
-- **第三方组件**：
-  - WezTerm 相关组件遵循 MIT 协议。
-  - 内置字体（MesloLGS Nerd Font Mono 与 Noto Sans Math）继续遵循各自原始许可（SIL OFL 1.1 / Apache-2.0），详见 [`android/app/src/main/assets/licenses/`](android/app/src/main/assets/licenses/)。
+- **源码开源协议**：**[GNU General Public License v3.0（GPL-3.0）](LICENSE)**。
+- **品牌与上架声明**：**WezMobile** 名称、应用图标/Logo 以及包名标识（`com.wishing.wezmobile`）保留全部权利（All Rights Reserved），详见 [`TRADEMARK.md`](TRADEMARK.md)。
+- **官方发布渠道**：目前仅通过 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 发布。
+- **第三方组件**：WezTerm 相关组件遵循 MIT 协议；内置字体继续遵循 [`android/app/src/main/assets/licenses/`](android/app/src/main/assets/licenses/) 中的各自许可（SIL OFL 1.1 / Apache-2.0）。
