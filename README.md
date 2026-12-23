@@ -102,9 +102,9 @@ Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed 
 
 ## Releases
 
-### Current Release: `v0.4.13`
-- **Always-Visible Connection Route Section (Android & iOS)**: The Proxy & SSH Jump section in the Connect Host dialog is now expanded by default on Android (matching iOS) so routing options are visible at a glance with fewer taps.
-- **Centered HUD Save & Delete Feedback (Android & iOS)**: Saving or deleting a host profile now displays a centered Tactical Obsidian HUD toast with fade animation and haptic feedback on both Android and iOS, re-triggering cleanly on repeated saves so feedback is never obscured.
+### Current Release: `v0.4.14`
+- **Connect Host Dialog Visual & Theme Fixes (Android)**: Fixed floating text-selection toolbar contrast and overflow inside dark dialogs, replaced the wrapped 3-button bar with a custom fixed footer (Save / Cancel / primary cyan Connect with hairline divider), added vertical scroll fading edges, and tightened English labels (`Save`, `Import Key`, `Paste Key`, `MUX detached · tabs kept`) to prevent truncation.
+- **Safe Save & Delete Row Taps (iOS)**: Isolated tap targets for the side-by-side Save Profile and Delete Profile buttons inside the Connect Host form so saving can never accidentally trigger deletion.
 
 ---
 

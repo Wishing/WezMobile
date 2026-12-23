@@ -70,7 +70,7 @@
     <string name="mux_remote_wezterm_help_title">Remote WezTerm Path Guide</string>
     <string name="mux_remote_wezterm_help_body">Enter any command or path reachable over SSH — it does NOT have to be an absolute path:\n\n• In system PATH (Recommended)\n  Just use: wezterm\n  (Works on Windows, Linux, and macOS)\n\n• Windows path\n  Use single backslashes (\\), no double \\\\ and no quotes:\n  C:\\Program Files\\WezTerm\\wezterm.exe\n  (If Windows sshd uses pwsh and the path has spaces, add it to PATH or use C:\\Progra~1\\WezTerm\\wezterm.exe)\n\n• Linux / macOS path\n  If not in PATH, use the full path such as /usr/bin/wezterm (do not use ~).</string>
     <string name="mux_remote_wezterm_use_default">Use \"wezterm\"</string>
-    <string name="mux_profile_save">Save config</string>
+    <string name="mux_profile_save">Save</string>
     <string name="mux_profile_saved">Saved profile %1$s</string>
     <string name="mux_profile_required">Required</string>
     <string name="mux_start_failed">SSHMUX start failed: %1$s</string>
@@ -96,7 +96,7 @@
     <string name="mux_detach_title">Detach session?</string>
     <string name="mux_detach_message">Only this phone client will disconnect. Remote tabs and running processes stay alive for your next reconnect.</string>
     <string name="mux_detaching">Detaching; remote tabs will stay alive…</string>
-    <string name="mux_detached">MUX detached · remote tabs preserved</string>
+    <string name="mux_detached">MUX detached · tabs kept</string>
     <string name="mux_detach_failed">SSHMUX detach reported an error: %1$s</string>
     <string name="mux_failed">SSHMUX failed: %1$s</string>
     <string name="mux_error_title">SSHMUX error</string>
@@ -132,8 +132,8 @@
     <string name="settings_project_url" translatable="false">https://github.com/Wishing/WezMobile</string>
     <string name="ssh_key_none_password">No key (password)</string>
     <string name="ssh_key_field_label">SSH Private Key</string>
-    <string name="ssh_key_import_file">Import private key</string>
-    <string name="ssh_key_paste">Paste private key</string>
+    <string name="ssh_key_import_file">Import Key</string>
+    <string name="ssh_key_paste">Paste Key</string>
     <string name="ssh_key_paste_title">Paste SSH private key</string>
     <string name="ssh_key_edit_title">Edit SSH private key</string>
     <string name="ssh_key_edit_action">Edit</string>

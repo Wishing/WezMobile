@@ -68,6 +68,7 @@ struct ConnectionSheet: View {
                             }
                         }
                         .foregroundStyle(TerminalTheme.cyan)
+                        .buttonStyle(.borderless)
 
                         Spacer()
 
@@ -82,6 +83,7 @@ struct ConnectionSheet: View {
                                 }
                                 showHud(L10n.tr("connection.profile_deleted", deletedName))
                             }
+                            .buttonStyle(.borderless)
                         }
                     }
                 }

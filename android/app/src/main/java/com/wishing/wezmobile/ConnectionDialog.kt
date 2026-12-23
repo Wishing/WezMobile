@@ -404,7 +404,11 @@ internal object ConnectionDialog {
             hudToast.postDelayed(dismiss, 1350L)
         }
 
-        val scrollView = ScrollView(activity)
+        val scrollView = ScrollView(activity).apply {
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp(20))
+            isScrollbarFadingEnabled = false
+        }
         val routeSection = RouteSectionView(
             activity = activity,
             onContentExpanded = { sectionRoot ->
@@ -733,12 +737,78 @@ internal object ConnectionDialog {
                 },
             )
         }
+        val saveButton = Button(activity).apply {
+            setText(R.string.mux_profile_save)
+            textSize = 12.5f
+            isAllCaps = false
+            maxLines = 1
+            minHeight = 0
+            minWidth = 0
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            TerminalTheme.styleTacticalButton(this, mono = false)
+        }
+        val cancelButton = TextView(activity).apply {
+            setText(android.R.string.cancel)
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(TerminalTheme.INK_MUTED)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val connectButton = TextView(activity).apply {
+            setText(R.string.connect_action)
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(TerminalTheme.INK_ON_ACCENT)
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = TerminalTheme.borderedBoxBackground(
+                activity,
+                fillColor = TerminalTheme.CYAN,
+                strokeColor = TerminalTheme.CYAN,
+                radiusDp = 8f,
+            )
+        }
+        val footerRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(12))
+            addView(saveButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)))
+            addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f))
+            addView(cancelButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            })
+            addView(connectButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val dialogRoot = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                dialogBody,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    0,
+                    1f,
+                ),
+            )
+            addView(
+                TerminalTheme.hairlineDivider(activity),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)),
+            )
+            addView(
+                footerRow,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.mux_connection_title)
-            .setView(dialogBody)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.connect_action, null)
-            .setNeutralButton(R.string.mux_profile_save, null)
+            .setView(dialogRoot)
             .create()
         dialog.setOnShowListener {
             dropdownArrow.setOnClickListener { showProfilePicker() }
@@ -776,7 +846,8 @@ internal object ConnectionDialog {
             }
             muxSegment.setOnClickListener { applyModeUi(true) }
             sshSegment.setOnClickListener { applyModeUi(false) }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener saveClick@{
+            cancelButton.setOnClickListener { dialog.dismiss() }
+            saveButton.setOnClickListener saveClick@{
                 val profile = currentProfileOrShowErrors() ?: return@saveClick
                 upsertCurrentProfile(profile)
                 if (nameEditText.text.toString().isBlank()) {
@@ -784,7 +855,7 @@ internal object ConnectionDialog {
                 }
                 showHudToast(activity.getString(R.string.mux_profile_saved, profile.name))
             }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener attachClick@{
+            connectButton.setOnClickListener attachClick@{
                 val profile = currentProfileOrShowErrors() ?: return@attachClick
                 upsertCurrentProfile(profile)
                 if (onConnect(profile)) {

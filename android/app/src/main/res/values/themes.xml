@@ -25,7 +25,6 @@
     </style>
 
     <style name="ThemeOverlay.WezMobile.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
-        <item name="android:background">@color/obsidian_modal</item>
         <item name="colorSurface">@color/obsidian_modal</item>
         <item name="colorSurfaceContainerHigh">@color/obsidian_modal</item>
         <item name="colorPrimary">@color/accent_cyan</item>
