@@ -61,7 +61,7 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.tr("update_later")) {
+                    Button(L10n.tr("action_done")) {
                         dismiss()
                     }
                     .foregroundStyle(TerminalTheme.cyan)
@@ -438,18 +438,15 @@ struct SettingsView: View {
                 .font(.caption.monospaced())
                 .foregroundStyle(TerminalTheme.inkMuted)
             Text(L10n.tr("settings_developer_description"))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(TerminalTheme.inkPrimary)
-                .padding(.top, 2)
-            Text(L10n.tr("settings_developer_description"))
-                .font(.caption2)
+                .font(.caption)
                 .foregroundStyle(TerminalTheme.inkMuted)
+                .padding(.top, 2)
 
             if let repoURL = URL(string: SharedAppConfig.githubRepoURL) {
                 Link(destination: repoURL) {
                     HStack {
                         Spacer()
-                        Text(L10n.tr("settings_project_url"))
+                        Text(L10n.tr("settings_open_source"))
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(TerminalTheme.inkOnAccent)
                         Image(systemName: "arrow.up.right.square")

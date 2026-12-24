@@ -24,13 +24,13 @@ struct ConnectionProfile: Identifiable, Codable, Equatable {
 
     func validate() -> String? {
         if host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Host is required."
+            return L10n.trSync("profile_error_host_required")
         }
         if user.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Username is required."
+            return L10n.trSync("profile_error_user_required")
         }
         if !(1...65535).contains(port) {
-            return "Port must be between 1 and 65535."
+            return L10n.trSync("ssh_invalid_port")
         }
         return nil
     }

@@ -16,13 +16,13 @@ enum TransportResolver {
         var localizedDescription: String {
             switch self {
             case .missingProxy(let id):
-                return "Referenced proxy (\(id)) was not found."
+                return L10n.trSync("transport_error_missing_proxy", id)
             case .missingJumpProfile(let id):
-                return "Referenced jump host (\(id)) was not found."
+                return L10n.trSync("transport_error_missing_jump", id)
             case .cycleDetected(let name):
-                return "Jump host cycle detected involving \"\(name)\"."
+                return L10n.trSync("transport_error_cycle", name)
             case .tooManyHops(let max, let actual):
-                return "Too many jump hops (\(actual)). Maximum allowed is \(max)."
+                return L10n.trSync("transport_error_too_many_hops", actual, max)
             }
         }
     }

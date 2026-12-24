@@ -19,6 +19,7 @@ final class TerminalMetalView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     var onZoomChanged: ((Int) -> Void)?
     var onHistoryOffsetChanged: ((Int32) -> Void)?
     var isSelectionActiveProvider: (() -> Bool)?
+    var isTerminalReady: Bool = false
 
     private var surfaceAttached = false
     private var lastSurfaceSize: CGSize = .zero
@@ -82,7 +83,7 @@ final class TerminalMetalView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     }
 
     override var canBecomeFirstResponder: Bool {
-        true
+        isTerminalReady
     }
 
     private var pixelScale: CGFloat {
@@ -256,7 +257,7 @@ final class TerminalMetalView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     @objc private func handleSingleTap(_ gesture: UITapGestureRecognizer) {
         if isSelectionActiveProvider?() == true {
             onSelectionClear?()
-        } else {
+        } else if isTerminalReady {
             becomeFirstResponder()
         }
     }
@@ -377,6 +378,7 @@ final class KeyboardInsetObserver {
 
 struct TerminalSurfaceRepresentable: UIViewRepresentable {
     @ObservedObject var selectionController: TerminalSelectionController
+    var isTerminalReady: Bool = false
     var isPumpPaused: Bool = false
     var modifierProvider: (() -> Int32)?
     var onFrameTick: (() -> Void)?
@@ -395,6 +397,7 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
 
         let metalView = TerminalMetalView(frame: .zero)
         metalView.translatesAutoresizingMaskIntoConstraints = false
+        metalView.isTerminalReady = isTerminalReady
         metalView.modifierProvider = modifierProvider
         metalView.isSelectionActiveProvider = { [weak controller = selectionController] in
             guard let controller else { return false }
@@ -467,6 +470,10 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.setPaused(isPumpPaused)
+        context.coordinator.metalView?.isTerminalReady = isTerminalReady
+        if !isTerminalReady, context.coordinator.metalView?.isFirstResponder == true {
+            context.coordinator.metalView?.resignFirstResponder()
+        }
         context.coordinator.metalView?.modifierProvider = modifierProvider
         context.coordinator.metalView?.onZoomChanged = onZoomChanged
         context.coordinator.metalView?.onHistoryOffsetChanged = onHistoryOffsetChanged

@@ -279,7 +279,7 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
 
     private fun buildTextInputPage(): View {
         val edit = EditText(context).apply {
-            hint = "Text input (swipe right for keys)"
+            hint = context.getString(R.string.keyboard_composer_hint)
             setHintTextColor(Color.argb(140, 255, 255, 255))
             setTextColor(Color.WHITE)
             setBackgroundColor(BG_BLACK)

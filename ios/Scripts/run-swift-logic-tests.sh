@@ -8,6 +8,7 @@ TMP_BIN="/tmp/wezmobile-swift-logic-tests"
 python3 "${REPO_ROOT}/scripts/sync-shared.py"
 
 swiftc \
+  "${SRC}/AppLanguage.swift" \
   "${SRC}/GeneratedSharedConfig.swift" \
   "${SRC}/TerminalZoom.swift" \
   "${SRC}/TerminalScrollAccumulator.swift" \

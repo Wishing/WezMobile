@@ -303,7 +303,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
         } else if (width > 0 && height > 0) {
             nativeSurfaceAttached = NativeBridge.nativeSurfaceChanged(width, height)
             if (!nativeSurfaceAttached) {
-                onRendererStatusChanged?.invoke(false, "Surface resize failed; retrying attach")
+                onRendererStatusChanged?.invoke(false, context.getString(R.string.renderer_resize_retrying))
                 // A failed native resize drops its renderer. Retry after this
                 // SurfaceView callback so the producer hand-off has settled.
                 post { attachNativeSurface(holder, width, height) }
@@ -327,7 +327,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
         // flag from an actually live native renderer.
         NativeBridge.nativeSurfaceDestroyed()
         nativeSurfaceAttached = false
-        onRendererStatusChanged?.invoke(false, "Android Surface unavailable")
+        onRendererStatusChanged?.invoke(false, context.getString(R.string.renderer_surface_unavailable))
     }
 
     override fun onDetachedFromWindow() {
@@ -594,7 +594,7 @@ internal class TerminalSurfaceView(context: Context) : SurfaceView(context), Sur
         )
         onRendererStatusChanged?.invoke(
             nativeSurfaceAttached,
-            if (nativeSurfaceAttached) "WezTerm + HarfBuzz/FreeType / wgpu Vulkan" else "see WezMobile logcat",
+            if (nativeSurfaceAttached) "WezTerm + HarfBuzz/FreeType / wgpu Vulkan" else context.getString(R.string.renderer_check_logs),
         )
         if (nativeSurfaceAttached) {
             onSurfaceGeometryChanged?.invoke()

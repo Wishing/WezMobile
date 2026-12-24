@@ -35,10 +35,10 @@ struct ProxyProfile: Identifiable, Codable, Equatable {
 
     func validate() -> String? {
         if host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Proxy host is required."
+            return L10n.trSync("proxy_error_host_required")
         }
         if !(1...65535).contains(port) {
-            return "Proxy port must be between 1 and 65535."
+            return L10n.trSync("ssh_invalid_port")
         }
         return nil
     }

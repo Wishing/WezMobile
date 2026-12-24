@@ -759,7 +759,7 @@ class SettingsActivity : AppCompatActivity() {
             setPadding(dp(18), dp(18), dp(18), dp(14))
             addView(
                 MaterialTextView(this@SettingsActivity).apply {
-                    text = getString(R.string.settings_developer_name)
+                    text = SharedAppConfig.DEVELOPER
                     textSize = 18f
                     typeface = android.graphics.Typeface.create(
                         android.graphics.Typeface.MONOSPACE,
@@ -770,7 +770,7 @@ class SettingsActivity : AppCompatActivity() {
             )
             addView(
                 MaterialTextView(this@SettingsActivity).apply {
-                    setText(R.string.settings_developer_url)
+                    text = SharedAppConfig.GITHUB_REPO_URL
                     textSize = 13f
                     setTextColor(resolveThemeColor(androidx.appcompat.R.attr.colorPrimary))
                     setPadding(0, dp(2), 0, 0)
@@ -778,7 +778,7 @@ class SettingsActivity : AppCompatActivity() {
                         startActivity(
                             Intent(
                                 Intent.ACTION_VIEW,
-                                Uri.parse(getString(R.string.settings_developer_url)),
+                                Uri.parse(SharedAppConfig.GITHUB_REPO_URL),
                             ),
                         )
                     }
@@ -984,7 +984,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun openProjectSource() {
         startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.settings_project_url))),
+            Intent(Intent.ACTION_VIEW, Uri.parse(SharedAppConfig.GITHUB_REPO_URL)),
         )
     }
 

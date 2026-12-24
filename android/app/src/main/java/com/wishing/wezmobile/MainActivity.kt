@@ -957,7 +957,7 @@ class MainActivity : AppCompatActivity() {
                         val p = rawPrompts.optJSONObject(i) ?: continue
                         add(
                             AuthPrompt(
-                                label = p.optString("prompt", "Password:"),
+                                label = p.optString("prompt", getString(R.string.ssh_authentication_answer)),
                                 echo = p.optBoolean("echo", false),
                             ),
                         )

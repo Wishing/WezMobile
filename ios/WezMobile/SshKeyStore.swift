@@ -169,7 +169,7 @@ enum SshKeyStore {
             throw NSError(
                 domain: "WezMobile.SshKeyStore",
                 code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Invalid private key name."]
+                userInfo: [NSLocalizedDescriptionKey: L10n.trSync("ssh_key_invalid_name")]
             )
         }
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
@@ -177,7 +177,7 @@ enum SshKeyStore {
             throw NSError(
                 domain: "WezMobile.SshKeyStore",
                 code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "Unable to encode key as UTF-8."]
+                userInfo: [NSLocalizedDescriptionKey: L10n.trSync("ssh_key_encode_failed")]
             )
         }
         let url = identitiesDirURL.appendingPathComponent(clean)
@@ -223,7 +223,7 @@ enum SshKeyStore {
             throw NSError(
                 domain: "WezMobile.SshKeyStore",
                 code: 3,
-                userInfo: [NSLocalizedDescriptionKey: "Invalid key name."]
+                userInfo: [NSLocalizedDescriptionKey: L10n.trSync("ssh_key_invalid_name")]
             )
         }
         let oldURL = identitiesDirURL.appendingPathComponent(cleanOld)

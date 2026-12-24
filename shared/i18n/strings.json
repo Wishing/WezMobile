@@ -471,14 +471,6 @@
     "en": "{d1} cols × {d2} rows · {d3}%",
     "zh-CN": "列 {d1} × 行 {d2} · {d3}%"
   },
-  "settings_developer_name": {
-    "en": "Wishing",
-    "translatable": false
-  },
-  "settings_developer_url": {
-    "en": "https://github.com/Wishing",
-    "translatable": false
-  },
   "settings_developer_description": {
     "en": "Mobile AI Coding, Uncompromised. Native WezTerm SSHMUX client built for running Claude Code, Antigravity CLI, Codex, and OpenCode remotely on Windows — zero ConPTY glitches, zero dropped sessions.",
     "zh-CN": "AI 时代的移动终端，不妥协。专为手机远程运行 Windows 版 Claude Code、Antigravity CLI、Codex 与 OpenCode 打造的原生 WezTerm SSHMUX 客户端 —— 告别 ConPTY 花屏，告别锁屏断连。"
@@ -490,10 +482,6 @@
   "settings_open_source": {
     "en": "View source on GitHub",
     "zh-CN": "在 GitHub 查看源码"
-  },
-  "settings_project_url": {
-    "en": "https://github.com/Wishing/WezMobile",
-    "translatable": false
   },
   "ssh_key_none_password": {
     "en": "No key (password)",
@@ -790,6 +778,10 @@
   "gesture_guide_dismiss": {
     "en": "Got it",
     "zh-CN": "知道了"
+  },
+  "action_done": {
+    "en": "Done",
+    "zh-CN": "完成"
   },
   "connect_action": {
     "en": "Connect",
@@ -1121,5 +1113,85 @@
   "status_route_error": {
     "en": "Route error",
     "zh-CN": "路由错误"
+  },
+  "profile_error_host_required": {
+    "en": "Host is required.",
+    "zh-CN": "请输入主机地址。"
+  },
+  "profile_error_user_required": {
+    "en": "Username is required.",
+    "zh-CN": "请输入用户名。"
+  },
+  "proxy_error_host_required": {
+    "en": "Proxy host is required.",
+    "zh-CN": "请输入代理主机地址。"
+  },
+  "ssh_key_invalid_name": {
+    "en": "Invalid private key name.",
+    "zh-CN": "私钥名称无效。"
+  },
+  "ssh_key_encode_failed": {
+    "en": "Unable to encode key as UTF-8.",
+    "zh-CN": "无法将私钥编码为 UTF-8。"
+  },
+  "ssh_key_file_too_large": {
+    "platform": "android",
+    "en": "Key file exceeds 64 KiB limit.",
+    "zh-CN": "密钥文件超过 64 KiB 限制。"
+  },
+  "ssh_key_open_failed": {
+    "platform": "android",
+    "en": "Unable to open selected file.",
+    "zh-CN": "无法打开所选文件。"
+  },
+  "ssh_key_invalid_format": {
+    "platform": "android",
+    "en": "Expected an OpenSSH or PEM PRIVATE KEY block.",
+    "zh-CN": "需要有效的 OpenSSH 或 PEM PRIVATE KEY 内容。"
+  },
+  "update_cache_move_failed": {
+    "platform": "android",
+    "en": "Failed to move downloaded APK into cache.",
+    "zh-CN": "无法将下载的 APK 移入缓存目录。"
+  },
+  "update_redirect_missing_location": {
+    "platform": "android",
+    "en": "HTTP {d1} redirect missing Location header",
+    "zh-CN": "HTTP {d1} 重定向缺少 Location 头"
+  },
+  "update_too_many_redirects": {
+    "platform": "android",
+    "en": "Too many redirects",
+    "zh-CN": "重定向次数过多"
+  },
+  "renderer_resize_retrying": {
+    "platform": "android",
+    "en": "Surface resize failed; retrying attach",
+    "zh-CN": "画布尺寸调整失败，正在重试挂载"
+  },
+  "renderer_surface_unavailable": {
+    "platform": "android",
+    "en": "Android Surface unavailable",
+    "zh-CN": "Android 渲染画布不可用"
+  },
+  "renderer_check_logs": {
+    "platform": "android",
+    "en": "See WezMobile logs for details",
+    "zh-CN": "请查看 WezMobile 日志了解详情"
+  },
+  "selection_save_mediastore_rejected": {
+    "platform": "android",
+    "en": "MediaStore rejected {s1}",
+    "zh-CN": "系统媒体库拒绝写入 {s1}"
+  },
+  "selection_save_stream_failed": {
+    "platform": "android",
+    "en": "Cannot open output stream for {s1}",
+    "zh-CN": "无法打开 {s1} 的输出流"
+  },
+  "selection_save_dir_failed": {
+    "platform": "android",
+    "en": "Cannot create directory {s1}",
+    "zh-CN": "无法创建目录 {s1}"
   }
 }

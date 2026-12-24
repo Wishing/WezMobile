@@ -167,7 +167,7 @@ final class AppUpdater: ObservableObject {
         isDownloading = true
         downloadProgress = 0
         errorText = nil
-        statusText = L10n.tr("update_downloading_title")
+        statusText = L10n.tr("update_downloading_title", release.tagName)
 
         let destURL = updatesDirURL.appendingPathComponent(release.ipaName)
         let tempURL = updatesDirURL.appendingPathComponent("\(release.ipaName).part")
@@ -235,7 +235,8 @@ final class AppUpdater: ObservableObject {
                 UserDefaults.standard.set(release.ipaName, forKey: keyVerifiedName)
                 UserDefaults.standard.set(release.version, forKey: keyVerifiedVersion)
                 verifiedLocalIpaURL = destURL
-                statusText = L10n.tr("settings_updates_downloaded_summary", release.tagName)
+                let sizeMB = Double(received) / (1024.0 * 1024.0)
+                statusText = L10n.tr("settings_updates_downloaded_summary", release.tagName, sizeMB)
             } catch {
                 try? FileManager.default.removeItem(at: tempURL)
                 errorText = error.localizedDescription
@@ -293,13 +294,18 @@ struct UpdatePromptSheet: View {
                                     Text(rel.tagName)
                                         .font(.system(.caption, design: .monospaced).weight(.bold))
                                         .foregroundStyle(TerminalTheme.emerald)
-                                    Text(AppUpdateParser.localizedNotes(raw: rel.notes, isChinese: isChinese))
-                                        .font(.caption)
-                                        .foregroundStyle(TerminalTheme.inkPrimary)
+                                    let notes = AppUpdateParser.localizedNotes(raw: rel.notes, isChinese: isChinese)
+                                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                                    if !notes.isEmpty {
+                                        Text(notes)
+                                            .font(.caption)
+                                            .foregroundStyle(TerminalTheme.inkPrimary)
+                                    }
                                 }
                             }
                             if plan.hasMoreOlderReleases {
-                                Text("…")
+                                Text(L10n.tr("update_more_changes_on_github"))
+                                    .font(.caption)
                                     .foregroundStyle(TerminalTheme.inkMuted)
                             }
                         }
@@ -404,18 +410,23 @@ struct UpdatePromptSheet: View {
                 .padding(16)
             }
             .background(TerminalTheme.canvas.ignoresSafeArea())
-            .navigationTitle(L10n.tr("update_available_title"))
+            .navigationTitle(
+                updater.updatePlan.map { L10n.tr("update_available_title", $0.latestRelease.tagName) }
+                    ?? L10n.tr("settings_updates_title")
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.tr("update_ignore_version")) {
                         updater.ignoreLatestVersion()
                     }
+                    .foregroundStyle(TerminalTheme.inkMuted)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L10n.tr("update_later")) {
                         dismiss()
                     }
+                    .foregroundStyle(TerminalTheme.cyan)
                 }
             }
             .sheet(

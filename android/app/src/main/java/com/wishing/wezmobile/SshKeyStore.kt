@@ -124,10 +124,10 @@ internal object SshKeyStore {
                 total += read
             }
             if (total > MAX_KEY_BYTES) {
-                error("Key file exceeds 64 KiB limit")
+                error(context.getString(R.string.ssh_key_file_too_large))
             }
             buf.copyOf(total)
-        } ?: error("Unable to open selected file")
+        } ?: error(context.getString(R.string.ssh_key_open_failed))
 
         val content = bytes.toString(Charsets.UTF_8)
         saveKeyContent(context, displayName, content)
@@ -140,9 +140,9 @@ internal object SshKeyStore {
 
     private fun saveKeyContent(context: Context, rawName: String, content: String): String {
         val trimmed = content.trim()
-        require(trimmed.isNotEmpty()) { "Key content is empty" }
+        require(trimmed.isNotEmpty()) { context.getString(R.string.ssh_key_content_required) }
         require(trimmed.contains("PRIVATE KEY")) {
-            "Expected an OpenSSH or PEM PRIVATE KEY block"
+            context.getString(R.string.ssh_key_invalid_format)
         }
         val safeName = sanitizeName(rawName.ifBlank { "id_key" })
         val out = File(identitiesDir(context), safeName)

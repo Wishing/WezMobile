@@ -487,13 +487,18 @@ private struct ToolbarKeyButton: View {
         let locked = spec.modifier.map { model.isLocked($0) } ?? false
 
         ZStack(alignment: .topTrailing) {
-            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(backgroundColor(active: active, locked: locked))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(locked ? TerminalTheme.cyan : .clear, lineWidth: locked ? 1.5 : 0)
-                )
-                .padding(1)
+            Rectangle()
+                .fill(isImeZone ? TerminalTheme.canvas : TerminalTheme.oledBlack)
+
+            if isPressed || locked || active {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(backgroundColor(active: active, locked: locked))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(locked ? TerminalTheme.cyan : .clear, lineWidth: locked ? 1.5 : 0)
+                    )
+                    .padding(1)
+            }
 
             if showLeftDivider {
                 HStack {

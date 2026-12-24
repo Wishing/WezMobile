@@ -13,9 +13,9 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         case .system:
             return L10n.tr("settings_language_system")
         case .english:
-            return "English"
+            return L10n.tr("settings_language_english")
         case .chineseSimplified:
-            return "简体中文"
+            return L10n.tr("settings_language_simplified_chinese")
         }
     }
 
@@ -97,5 +97,23 @@ enum L10n {
     @MainActor
     static func tr(_ key: String, _ args: CVarArg...) -> String {
         LocalizationManager.shared.string(forKey: key, args)
+    }
+
+    static func trSync(_ key: String, _ args: CVarArg...) -> String {
+        let lang = AppLanguage.load()
+        let bundle: Bundle
+        let locale: Locale
+        if let code = lang.resolvedLocaleCode,
+           let path = Bundle.main.path(forResource: code, ofType: "lproj"),
+           let localized = Bundle(path: path) {
+            bundle = localized
+            locale = Locale(identifier: code)
+        } else {
+            bundle = .main
+            locale = Locale.autoupdatingCurrent
+        }
+        let format = bundle.localizedString(forKey: key, value: key, table: nil)
+        guard !args.isEmpty else { return format }
+        return String(format: format, locale: locale, arguments: args)
     }
 }

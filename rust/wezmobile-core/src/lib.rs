@@ -16,34 +16,79 @@ pub use selection::CopyMode;
 
 pub const UPSTREAM_WEZTERM_REVISION: &str = "d2f3f05b38f26a872f4b0bfbb3d2eaa7bdfc1b0b";
 
-const IDLE_CAT_ART: &[&str] = &[
-    "      ▄▄▄         ▄▄▄      ",
-    "     █▀  ▀▄▄▄▄▄▀  ▀█     ",
-    "    █               █    ",
-    "   █                 █   ",
-    "   █    ▀       ▀    █   ",
-    "   █        ▄        █   ",
-    " ▀▀█      ▀███▀      █▀▀ ",
-    "    ▀▄             ▄▀    ",
-    "      ▀▄▄▄▄▄▄▄▄▄▄▄▀      ",
+const IDLE_CYAN: &str = "\x1b[38;2;57;197;207m";
+const IDLE_CYAN_DIM: &str = "\x1b[38;2;30;76;82m";
+const IDLE_RED: &str = "\x1b[38;2;248;81;73m";
+const IDLE_AMBER: &str = "\x1b[38;2;210;153;34m";
+const IDLE_GREEN: &str = "\x1b[38;2;63;185;80m";
+const IDLE_INK: &str = "\x1b[38;2;230;237;243m";
+const IDLE_MUTED: &str = "\x1b[38;2;125;133;144m";
+
+const IDLE_ART_ROWS: &[&[(&str, &str)]] = &[
+    &[(IDLE_CYAN, " ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ ")],
+    &[
+        (IDLE_CYAN, "█ "),
+        (IDLE_RED, "● "),
+        (IDLE_AMBER, "● "),
+        (IDLE_GREEN, "●"),
+        (IDLE_CYAN, "               █"),
+    ],
+    &[(IDLE_CYAN, "█▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█")],
+    &[(IDLE_CYAN, "█                     █")],
+    &[
+        (IDLE_CYAN, "█    "),
+        (IDLE_INK, "▀▄"),
+        (IDLE_CYAN, "               █"),
+    ],
+    &[
+        (IDLE_CYAN, "█      "),
+        (IDLE_INK, "▀▄"),
+        (IDLE_CYAN, "             █"),
+    ],
+    &[
+        (IDLE_CYAN, "█    "),
+        (IDLE_INK, "▄▀"),
+        (IDLE_CYAN, "               █"),
+    ],
+    &[
+        (IDLE_CYAN, "█  "),
+        (IDLE_INK, "▄▀"),
+        (IDLE_CYAN, "     "),
+        (IDLE_GREEN, "▄▄▄▄▄"),
+        (IDLE_CYAN, "       █"),
+    ],
+    &[(IDLE_CYAN, "█                     █")],
+    &[(IDLE_CYAN, " ▀▀▀▀▀▀▀▀▀███▀▀▀▀▀▀▀▀▀ ")],
+    &[(IDLE_CYAN_DIM, "      ▄▄▄▄███▄▄▄▄      ")],
+    &[(IDLE_MUTED, "       WezMobile       ")],
 ];
 
 /// Build the ANSI payload for the disconnected screen. Keeping the artwork in
 /// the terminal stream means it is rendered by the same WezTerm cell, shaping,
-/// and glyph-atlas path as a remote session rather than by an Android overlay.
+/// and glyph-atlas path as a remote session rather than by a platform overlay.
 pub fn idle_cat_ansi(columns: usize, rows: usize) -> Vec<u8> {
     let columns = columns.max(1);
     let rows = rows.max(1);
-    let visible_height = IDLE_CAT_ART.len().min(rows);
+    let visible_height = IDLE_ART_ROWS.len().min(rows);
     let top = rows.saturating_sub(visible_height) / 2;
-    let mut ansi = String::from("\x1b[0m\x1b[48;2;0;0;0m\x1b[2J\x1b[38;2;255;183;77m");
+    let mut ansi = String::from("\x1b[0m\x1b[48;2;0;0;0m\x1b[2J");
 
-    for (index, source_line) in IDLE_CAT_ART.iter().take(visible_height).enumerate() {
-        let line: String = source_line.chars().take(columns).collect();
-        let line_width = line.chars().count();
+    for (index, segments) in IDLE_ART_ROWS.iter().take(visible_height).enumerate() {
+        let total_width: usize = segments.iter().map(|(_, s)| s.chars().count()).sum();
+        let line_width = total_width.min(columns);
         let left = columns.saturating_sub(line_width) / 2;
-        write!(ansi, "\x1b[{};{}H{}", top + index + 1, left + 1, line)
+        write!(ansi, "\x1b[{};{}H", top + index + 1, left + 1)
             .expect("writing to a String cannot fail");
+        let mut remaining = columns;
+        for (color, text) in *segments {
+            if remaining == 0 {
+                break;
+            }
+            let chunk: String = text.chars().take(remaining).collect();
+            remaining -= chunk.chars().count();
+            ansi.push_str(color);
+            ansi.push_str(&chunk);
+        }
     }
     ansi.push_str("\x1b[0m");
     ansi.into_bytes()
@@ -504,8 +549,8 @@ mod tests {
 
         let snapshot = model.snapshot();
         let occupied_rows: Vec<_> = snapshot.cells.iter().map(|cell| cell.row).collect();
-        assert_eq!(occupied_rows.iter().min().copied(), Some(5));
-        assert_eq!(occupied_rows.iter().max().copied(), Some(13));
+        assert_eq!(occupied_rows.iter().min().copied(), Some(4));
+        assert_eq!(occupied_rows.iter().max().copied(), Some(15));
         assert!(snapshot.cells.iter().any(|cell| cell.text == "█"));
         assert!(snapshot
             .cells

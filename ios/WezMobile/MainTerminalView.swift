@@ -2,7 +2,7 @@ import SwiftUI
 
 @MainActor
 final class TerminalSessionViewModel: ObservableObject {
-    @Published var statusText: String = L10n.tr("ssh_disconnected")
+    @Published var statusText: String = SharedAppConfig.appName
     @Published var isConnected: Bool = false
     @Published var isMuxMode: Bool = false
     @Published var muxTabCount: Int = 0
@@ -27,6 +27,7 @@ final class TerminalSessionViewModel: ObservableObject {
     private let reconnectController = MuxReconnectController()
     private var networkMonitor: NetworkChangeMonitor?
     @Published private(set) var hasActiveSession: Bool = false
+    @Published var lastError: Bool = false
     @Published var isKeyboardVisible: Bool = false
     private var isManualDisconnect: Bool = false
     private var hadAttachedInCurrentSession: Bool = false
@@ -74,11 +75,10 @@ final class TerminalSessionViewModel: ObservableObject {
         if isConnected {
             return TerminalTheme.emerald
         }
-        let lower = statusText.lowercased()
-        if lower.contains("connect") && !lower.contains("dis") {
+        if hasActiveSession {
             return TerminalTheme.amber
         }
-        if lower.contains("error") || lower.contains("fail") {
+        if lastError {
             return TerminalTheme.crimson
         }
         return TerminalTheme.inkMuted
@@ -127,7 +127,10 @@ final class TerminalSessionViewModel: ObservableObject {
         isMuxMode = profile.useMux
         isConnected = false
         hasActiveSession = true
-        statusText = isAutoReconnect ? L10n.tr("mux_reconnecting") : L10n.tr("ssh_connecting_short")
+        statusText = isAutoReconnect
+            ? L10n.tr("mux_reconnecting", profile.user, profile.host, profile.port)
+            : L10n.tr("ssh_connecting_short")
+        lastError = false
 
         if profile.useMux {
             reconnectController.markStarting()
@@ -229,7 +232,7 @@ final class TerminalSessionViewModel: ObservableObject {
                 self.connect(profile: target, isAutoReconnect: true)
             }
         }) {
-            statusText = L10n.tr("mux_reconnect_scheduled", Int(delay.rounded()))
+            statusText = L10n.tr("mux_reconnect_scheduled", L10n.tr("mux_connection_lost"), Int(delay.rounded()))
         }
     }
 
@@ -290,7 +293,7 @@ final class TerminalSessionViewModel: ObservableObject {
             hadAttachedInCurrentSession = true
             isConnected = true
             hasActiveSession = true
-            statusText = activeProfile?.displayName ?? L10n.tr("ssh_connected_host")
+            statusText = activeProfile?.displayName ?? L10n.tr("ssh_pty_ready")
             restorePreferredMuxTabIfNeeded()
             refreshMuxState()
         case "tabs_changed":
@@ -310,11 +313,12 @@ final class TerminalSessionViewModel: ObservableObject {
                 authController.enqueueError(title: L10n.tr("mux_detached"), message: reason)
             }
         case "error":
-            let message = json["message"] as? String ?? "Unknown SSHMUX error"
+            let message = json["message"] as? String ?? L10n.tr("ssh_unknown_error")
             _ = RustBridge.muxDetach()
             isConnected = false
             hasActiveSession = false
             statusText = L10n.tr("ssh_unknown_error")
+            lastError = true
             if !isManualDisconnect, hadAttachedInCurrentSession, activeProfile?.useMux == true {
                 scheduleMuxReconnect()
             } else {
@@ -343,6 +347,7 @@ final class TerminalSessionViewModel: ObservableObject {
             isConnected = false
             hasActiveSession = false
             statusText = L10n.tr("ssh_unknown_error")
+            lastError = true
             let address = json["remote_address"] as? String ?? ""
             let fingerprint = json["fingerprint"] as? String ?? ""
             let message = address.isEmpty && fingerprint.isEmpty
@@ -355,12 +360,13 @@ final class TerminalSessionViewModel: ObservableObject {
             statusText = L10n.tr("ssh_opening_pty")
             if let err = RustBridge.sshOpenPty() {
                 statusText = L10n.tr("ssh_unknown_error")
+            lastError = true
                 authController.enqueueError(title: L10n.tr("ssh_unknown_error"), message: err)
             }
         case "pty_ready":
             isConnected = true
             hasActiveSession = true
-            statusText = activeProfile?.displayName ?? L10n.tr("ssh_connected_host")
+            statusText = activeProfile?.displayName ?? L10n.tr("ssh_pty_ready")
         case "pty_exited":
             _ = RustBridge.sshDisconnect()
             isConnected = false
@@ -372,6 +378,7 @@ final class TerminalSessionViewModel: ObservableObject {
             isConnected = false
             hasActiveSession = false
             statusText = L10n.tr("ssh_unknown_error")
+            lastError = true
             authController.enqueueError(title: L10n.tr("ssh_unknown_error"), message: message)
         case "error", "control_error":
             _ = RustBridge.sshDisconnect()
@@ -379,6 +386,7 @@ final class TerminalSessionViewModel: ObservableObject {
             isConnected = false
             hasActiveSession = false
             statusText = L10n.tr("ssh_unknown_error")
+            lastError = true
             authController.enqueueError(title: L10n.tr("ssh_error_title"), message: message)
         default:
             break
@@ -503,22 +511,24 @@ struct MainTerminalView: View {
                 topBar
                 ZStack(alignment: .bottom) {
                     terminalViewport
-                        .padding(.bottom, SharedThemeTokens.extraKeysHeightDp)
+                        .padding(.bottom, session.terminalReady ? SharedThemeTokens.extraKeysHeightDp : 0)
                         .ignoresSafeArea(.keyboard, edges: .bottom)
-                    TerminalKeyboardView(
-                        model: keyboard,
-                        onShowKeyboard: {
-                            showKeyboardTrigger?()
-                        },
-                        onHideKeyboard: {
-                            UIApplication.shared.sendAction(
-                                #selector(UIResponder.resignFirstResponder),
-                                to: nil,
-                                from: nil,
-                                for: nil
-                            )
-                        }
-                    )
+                    if session.terminalReady {
+                        TerminalKeyboardView(
+                            model: keyboard,
+                            onShowKeyboard: {
+                                showKeyboardTrigger?()
+                            },
+                            onHideKeyboard: {
+                                UIApplication.shared.sendAction(
+                                    #selector(UIResponder.resignFirstResponder),
+                                    to: nil,
+                                    from: nil,
+                                    for: nil
+                                )
+                            }
+                        )
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -550,7 +560,7 @@ struct MainTerminalView: View {
                 session.closeActiveMuxTab()
             }
         } message: {
-            Text(L10n.tr("mux_close_tab_message", session.muxTabIndex + 1, max(session.muxTabCount, 1)))
+            Text(L10n.tr("mux_close_tab_message"))
         }
         .alert(
             hostVerifyTitle,
@@ -817,6 +827,7 @@ struct MainTerminalView: View {
             ZStack {
                 TerminalSurfaceRepresentable(
                     selectionController: selection,
+                    isTerminalReady: session.terminalReady,
                     isPumpPaused: scenePhase == .background,
                     modifierProvider: { keyboard.readAndConsumeModifiers().metaState },
                     onFrameTick: { session.pumpFrame() },

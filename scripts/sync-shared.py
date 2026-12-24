@@ -154,15 +154,74 @@ def render_ios_strings(data: dict, lang: str) -> str:
     return "\n".join(lines)
 
 
+def expected_placeholder_count(text: str) -> int:
+    # Count both {s1}/{d1} and raw printf-style %2$.1f placeholders (ignoring %%).
+    normalized = text.replace("%%", "")
+    indices = {int(n) for _, n in PLACEHOLDER_RE.findall(normalized)}
+    for m in re.finditer(r"%(\d+)\$[.0-9]*[@sdf]", normalized):
+        indices.add(int(m.group(1)))
+    return len(indices)
+
+
+def count_call_args_after_key(text: str, start_idx: int) -> int:
+    depth = 0
+    in_str = False
+    escaped = False
+    args = 0
+    has_non_ws = False
+    i = start_idx
+    while i < len(text):
+        ch = text[i]
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+            has_non_ws = True
+        else:
+            if ch == '"':
+                in_str = True
+                has_non_ws = True
+            elif ch in "([{":
+                depth += 1
+                has_non_ws = True
+            elif ch in ")]}":
+                if depth == 0:
+                    if has_non_ws:
+                        args += 1
+                    return args
+                depth -= 1
+            elif ch == "," and depth == 0:
+                args += 1
+                has_non_ws = False
+            elif not ch.isspace():
+                has_non_ws = True
+        i += 1
+    return args
+
+
 def check_ios_key_usage(data: dict) -> list[str]:
     ios_keys = {k for k, v in data.items() if v.get("platform") != "android"}
     missing: list[str] = []
     for swift_file in sorted(IOS_SWIFT_DIR.rglob("*.swift")):
         text = swift_file.read_text(encoding="utf-8")
-        for m in re.finditer(r'L10n\.tr\(\s*"([^"]+)"', text):
+        for m in re.finditer(r'L10n\.(?:tr|trSync)\(\s*"([^"]+)"', text):
             key = m.group(1)
             if key not in ios_keys:
                 missing.append(f"{swift_file.relative_to(ROOT)}: unknown or android-only key '{key}'")
+                continue
+            expected = expected_placeholder_count(data[key]["en"])
+            after_key = text[m.end():].lstrip()
+            if after_key.startswith(","):
+                actual = count_call_args_after_key(after_key, 1)
+            else:
+                actual = 0
+            if actual != expected:
+                missing.append(
+                    f"{swift_file.relative_to(ROOT)}: key '{key}' expects {expected} format arg(s), got {actual}"
+                )
     return missing
 
 

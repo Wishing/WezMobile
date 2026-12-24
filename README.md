@@ -102,9 +102,9 @@ Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed 
 
 ## Releases
 
-### Current Release: `v0.5.0`
-- **iOS Parity with Android**: Brought the iOS client in line with Android across UI layout, Simplified Chinese CJK rendering, SSH key management, proxy & multi-hop jump connections, and bilingual copy.
-- **Interaction & UX Polish**: Unified the compact extra keys toolbar, added swipe-up on the right 3 columns to show the keyboard and swipe-down to hide it, moved swipe-up paste to `DEL`, and updated the first-run gesture guide.
+### Current Release: `v0.5.1`
+- **New Idle Screen Pixel Terminal**: Replaced the idle screen graphic with a multi-color retro pixel terminal (`>_`), and aligned the iOS disconnected home screen with Android by hiding the extra keys bar when disconnected.
+- **Localization & UI Fixes**: Fixed iOS update dialog title formatting and button theme tint, cleaned up duplicate developer bio text and Settings button labels, unified the Android developer repository link, and fixed remaining hardcoded/mismatched bilingual strings on both platforms.
 
 ---
 

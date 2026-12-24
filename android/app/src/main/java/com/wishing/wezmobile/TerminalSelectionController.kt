@@ -320,7 +320,7 @@ internal class TerminalSelectionController(
         thread(name = "viewport-export") {
             val waited = if (JSONObject(envelope).optBoolean("pending")) {
                 NativeBridge.nativeViewportExportWait()
-                    ?: "{\"ok\":false,\"error\":\"no pending viewport export\"}"
+                    ?: "{\"ok\":false,\"error\":\"${activity.getString(R.string.selection_save_unavailable)}\"}"
             } else {
                 envelope
             }
@@ -361,16 +361,16 @@ internal class TerminalSelectionController(
                 put(MediaStore.Downloads.MIME_TYPE, "text/plain")
             }
             val uri = activity.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("MediaStore rejected $name")
+                ?: throw IllegalStateException(activity.getString(R.string.selection_save_mediastore_rejected, name))
             activity.contentResolver.openOutputStream(uri)?.use { stream ->
                 stream.write(text.toByteArray(Charsets.UTF_8))
-            } ?: throw IllegalStateException("cannot open output stream for $name")
+            } ?: throw IllegalStateException(activity.getString(R.string.selection_save_stream_failed, name))
         } else {
             val downloads = Environment.getExternalStoragePublicDirectory(
                 Environment.DIRECTORY_DOWNLOADS,
             )
             if (!downloads.isDirectory && !downloads.mkdirs()) {
-                throw IllegalStateException("cannot create ${downloads.path}")
+                throw IllegalStateException(activity.getString(R.string.selection_save_dir_failed, downloads.path))
             }
             File(downloads, name).writeText(text, Charsets.UTF_8)
         }
