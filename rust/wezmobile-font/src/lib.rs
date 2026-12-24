@@ -568,6 +568,8 @@ impl std::fmt::Debug for FontSet {
     }
 }
 
+pub const CORETEXT_FONT_INDEX: usize = usize::MAX;
+
 impl FontSet {
     pub fn bundled(pixel_height: u32) -> Result<Self> {
         Ok(Self {
@@ -598,15 +600,43 @@ impl FontSet {
         &self.faces
     }
 
-    pub fn select_face(&self, text: &str) -> usize {
+    pub fn line_metrics(&self, font_index: usize) -> Result<LineMetrics> {
+        if font_index == CORETEXT_FONT_INDEX {
+            return self
+                .faces
+                .first()
+                .ok_or_else(|| anyhow!("font set has no primary face"))?
+                .line_metrics();
+        }
         self.faces
-            .iter()
-            .position(|face| face.supports_text(text))
-            .unwrap_or(0)
+            .get(font_index)
+            .ok_or_else(|| anyhow!("font set has no face at index {font_index}"))?
+            .line_metrics()
+    }
+
+    pub fn select_face(&self, text: &str) -> usize {
+        if let Some(pos) = self.faces.iter().position(|face| face.supports_text(text)) {
+            return pos;
+        }
+        #[cfg(target_os = "ios")]
+        if !text.chars().all(is_ignorable_for_font_selection) {
+            return CORETEXT_FONT_INDEX;
+        }
+        0
     }
 
     pub fn shape(&mut self, text: &str) -> Result<FontRun> {
         let font_index = self.select_face(text);
+        #[cfg(any(target_os = "ios", target_os = "macos"))]
+        if font_index == CORETEXT_FONT_INDEX {
+            let pixel_height = self
+                .faces
+                .first()
+                .ok_or_else(|| anyhow!("font set has no primary face"))?
+                .pixel_height();
+            let glyphs = coretext_fallback::shape_text(text, pixel_height);
+            return Ok(FontRun { font_index, glyphs });
+        }
         let glyphs = self
             .faces
             .get_mut(font_index)
@@ -616,10 +646,326 @@ impl FontSet {
     }
 
     pub fn rasterize(&mut self, font_index: usize, glyph_id: u32) -> Result<RasterizedGlyph> {
+        #[cfg(any(target_os = "ios", target_os = "macos"))]
+        if font_index == CORETEXT_FONT_INDEX {
+            let pixel_height = self
+                .faces
+                .first()
+                .ok_or_else(|| anyhow!("font set has no primary face"))?
+                .pixel_height();
+            return coretext_fallback::rasterize_codepoint(glyph_id, pixel_height);
+        }
         self.faces
             .get_mut(font_index)
             .ok_or_else(|| anyhow!("font set has no face at index {font_index}"))?
             .rasterize(glyph_id)
+    }
+}
+
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub mod coretext_fallback {
+    use super::{is_ignorable_for_font_selection, RasterizedGlyph, ShapedGlyph};
+    use anyhow::Result;
+    use std::ffi::c_void;
+    use std::ptr;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CFRange {
+        location: isize,
+        length: isize,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CGSize {
+        width: f64,
+        height: f64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CGRect {
+        origin: CGPoint,
+        size: CGSize,
+    }
+
+    const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+    const K_CT_FONT_ORIENTATION_DEFAULT: u32 = 0;
+    const K_CG_IMAGE_ALPHA_NONE: u32 = 0;
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFStringCreateWithBytes(
+            alloc: *const c_void,
+            bytes: *const u8,
+            num_bytes: isize,
+            encoding: u32,
+            is_external_representation: u8,
+        ) -> *const c_void;
+        fn CFStringGetLength(the_string: *const c_void) -> isize;
+        fn CFRelease(cf: *const c_void);
+    }
+
+    #[link(name = "CoreText", kind = "framework")]
+    extern "C" {
+        fn CTFontCreateUIFontForLanguage(
+            ui_type: u32,
+            size: f64,
+            language: *const c_void,
+        ) -> *const c_void;
+        fn CTFontCreateForString(
+            current_font: *const c_void,
+            string: *const c_void,
+            range: CFRange,
+        ) -> *const c_void;
+        fn CTFontGetGlyphsForCharacters(
+            font: *const c_void,
+            characters: *const u16,
+            glyphs: *mut u16,
+            count: isize,
+        ) -> u8;
+        fn CTFontGetBoundingRectsForGlyphs(
+            font: *const c_void,
+            orientation: u32,
+            glyphs: *const u16,
+            bounding_rects: *mut CGRect,
+            count: isize,
+        ) -> CGRect;
+        fn CTFontGetAdvancesForGlyphs(
+            font: *const c_void,
+            orientation: u32,
+            glyphs: *const u16,
+            advances: *mut CGSize,
+            count: isize,
+        ) -> f64;
+        fn CTFontDrawGlyphs(
+            font: *const c_void,
+            glyphs: *const u16,
+            positions: *const CGPoint,
+            count: usize,
+            context: *mut c_void,
+        );
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGColorSpaceCreateDeviceGray() -> *mut c_void;
+        fn CGColorSpaceRelease(space: *mut c_void);
+        fn CGBitmapContextCreate(
+            data: *mut c_void,
+            width: usize,
+            height: usize,
+            bits_per_component: usize,
+            bytes_per_row: usize,
+            space: *mut c_void,
+            bitmap_info: u32,
+        ) -> *mut c_void;
+        fn CGContextRelease(c: *mut c_void);
+        fn CGContextSetAllowsAntialiasing(c: *mut c_void, allows: u8);
+        fn CGContextSetShouldAntialias(c: *mut c_void, should: u8);
+        fn CGContextSetGrayFillColor(c: *mut c_void, gray: f64, alpha: f64);
+    }
+
+    pub fn shape_text(text: &str, pixel_height: u32) -> Vec<ShapedGlyph> {
+        let Some(ch) = text.chars().find(|c| !is_ignorable_for_font_selection(*c)) else {
+            return Vec::new();
+        };
+        let advance = measure_codepoint_advance(ch as u32, pixel_height);
+        vec![ShapedGlyph {
+            glyph_id: ch as u32,
+            cluster: 0,
+            x_advance: advance,
+            y_advance: 0.0,
+            x_offset: 0.0,
+            y_offset: 0.0,
+        }]
+    }
+
+    fn resolve_ct_font_and_glyph(codepoint: u32, pixel_height: u32) -> Option<(*const c_void, u16)> {
+        let ch = char::from_u32(codepoint)?;
+        let mut utf8_buf = [0u8; 4];
+        let utf8 = ch.encode_utf8(&mut utf8_buf);
+        let mut utf16_buf = [0u16; 2];
+        let utf16 = ch.encode_utf16(&mut utf16_buf);
+        unsafe {
+            let base = CTFontCreateUIFontForLanguage(0, pixel_height as f64, ptr::null());
+            if base.is_null() {
+                return None;
+            }
+            let cf_str = CFStringCreateWithBytes(
+                ptr::null(),
+                utf8.as_ptr(),
+                utf8.len() as isize,
+                K_CF_STRING_ENCODING_UTF8,
+                0,
+            );
+            if cf_str.is_null() {
+                CFRelease(base);
+                return None;
+            }
+            let len = CFStringGetLength(cf_str);
+            let font = CTFontCreateForString(base, cf_str, CFRange { location: 0, length: len });
+            CFRelease(cf_str);
+            CFRelease(base);
+            if font.is_null() {
+                return None;
+            }
+            let mut glyphs = [0u16; 2];
+            let ok = CTFontGetGlyphsForCharacters(
+                font,
+                utf16.as_ptr(),
+                glyphs.as_mut_ptr(),
+                utf16.len() as isize,
+            );
+            if ok == 0 || glyphs[0] == 0 {
+                CFRelease(font);
+                return None;
+            }
+            Some((font, glyphs[0]))
+        }
+    }
+
+    fn measure_codepoint_advance(codepoint: u32, pixel_height: u32) -> f32 {
+        let Some((font, glyph)) = resolve_ct_font_and_glyph(codepoint, pixel_height) else {
+            return pixel_height as f32;
+        };
+        unsafe {
+            let mut advance = CGSize {
+                width: 0.0,
+                height: 0.0,
+            };
+            let adv = CTFontGetAdvancesForGlyphs(
+                font,
+                K_CT_FONT_ORIENTATION_DEFAULT,
+                &glyph,
+                &mut advance,
+                1,
+            );
+            CFRelease(font);
+            adv as f32
+        }
+    }
+
+    pub fn rasterize_codepoint(codepoint: u32, pixel_height: u32) -> Result<RasterizedGlyph> {
+        let Some((font, glyph)) = resolve_ct_font_and_glyph(codepoint, pixel_height) else {
+            return Ok(RasterizedGlyph {
+                alpha: Vec::new(),
+                width: 0,
+                height: 0,
+                bearing_x: 0,
+                bearing_y: 0,
+                advance_x: 0.0,
+            });
+        };
+        unsafe {
+            let mut rect = CGRect {
+                origin: CGPoint { x: 0.0, y: 0.0 },
+                size: CGSize {
+                    width: 0.0,
+                    height: 0.0,
+                },
+            };
+            let bounds = CTFontGetBoundingRectsForGlyphs(
+                font,
+                K_CT_FONT_ORIENTATION_DEFAULT,
+                &glyph,
+                &mut rect,
+                1,
+            );
+            let mut advance = CGSize {
+                width: 0.0,
+                height: 0.0,
+            };
+            let adv_x = CTFontGetAdvancesForGlyphs(
+                font,
+                K_CT_FONT_ORIENTATION_DEFAULT,
+                &glyph,
+                &mut advance,
+                1,
+            ) as f32;
+
+            if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
+                CFRelease(font);
+                return Ok(RasterizedGlyph {
+                    alpha: Vec::new(),
+                    width: 0,
+                    height: 0,
+                    bearing_x: 0,
+                    bearing_y: 0,
+                    advance_x: adv_x,
+                });
+            }
+
+            let min_x = bounds.origin.x.floor() as i32;
+            let min_y = bounds.origin.y.floor() as i32;
+            let max_x = (bounds.origin.x + bounds.size.width).ceil() as i32;
+            let max_y = (bounds.origin.y + bounds.size.height).ceil() as i32;
+            let width = (max_x - min_x).max(1) as u32;
+            let height = (max_y - min_y).max(1) as u32;
+
+            let mut alpha = vec![0u8; (width * height) as usize];
+            let cs = CGColorSpaceCreateDeviceGray();
+            if cs.is_null() {
+                CFRelease(font);
+                return Ok(RasterizedGlyph {
+                    alpha: Vec::new(),
+                    width: 0,
+                    height: 0,
+                    bearing_x: 0,
+                    bearing_y: 0,
+                    advance_x: adv_x,
+                });
+            }
+            let ctx = CGBitmapContextCreate(
+                alpha.as_mut_ptr() as *mut c_void,
+                width as usize,
+                height as usize,
+                8,
+                width as usize,
+                cs,
+                K_CG_IMAGE_ALPHA_NONE,
+            );
+            CGColorSpaceRelease(cs);
+            if ctx.is_null() {
+                CFRelease(font);
+                return Ok(RasterizedGlyph {
+                    alpha: Vec::new(),
+                    width: 0,
+                    height: 0,
+                    bearing_x: 0,
+                    bearing_y: 0,
+                    advance_x: adv_x,
+                });
+            }
+
+            CGContextSetAllowsAntialiasing(ctx, 1);
+            CGContextSetShouldAntialias(ctx, 1);
+            CGContextSetGrayFillColor(ctx, 1.0, 1.0);
+            let pos = CGPoint {
+                x: (-min_x) as f64,
+                y: (-min_y) as f64,
+            };
+            CTFontDrawGlyphs(font, &glyph, &pos, 1, ctx);
+            CGContextRelease(ctx);
+            CFRelease(font);
+
+            Ok(RasterizedGlyph {
+                alpha,
+                width,
+                height,
+                bearing_x: min_x,
+                bearing_y: max_y,
+                advance_x: adv_x,
+            })
+        }
     }
 }
 
@@ -824,5 +1170,21 @@ mod tests {
         assert!(a.width > 0 && b.width > 0);
         assert_ne!((a.x, a.y), (b.x, b.y));
         assert!(atlas.pixels().iter().any(|coverage| *coverage != 0));
+    }
+
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    #[test]
+    fn coretext_rasterizes_simplified_chinese_hvgl_glyphs() {
+        for ch in ['欢', '迎'] {
+            let shaped = coretext_fallback::shape_text(&ch.to_string(), 32);
+            assert_eq!(shaped.len(), 1, "expected 1 shaped glyph for {ch}");
+            let glyph = coretext_fallback::rasterize_codepoint(shaped[0].glyph_id, 32).unwrap();
+            assert!(glyph.width > 0, "width should be > 0 for {ch}");
+            assert!(glyph.height > 0, "height should be > 0 for {ch}");
+            assert!(
+                glyph.alpha.iter().any(|&a| a > 0),
+                "rasterized alpha should be non-empty for {ch}"
+            );
+        }
     }
 }

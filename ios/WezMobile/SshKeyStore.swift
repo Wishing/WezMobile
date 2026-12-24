@@ -12,11 +12,64 @@ enum SshKeyStore {
     private static let fileManager = FileManager.default
 
     static var appFilesDirURL: URL {
-        let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let base = fileManager.urls(for: .libraryDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
         let dir = base.appendingPathComponent("WezMobile", isDirectory: true)
         try? fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+        excludeFromBackup(dir)
+        migrateLegacyApplicationSupportIfNeeded(to: dir)
         return dir
+    }
+
+    private static let legacyMigrationKey = "ssh_legacy_app_support_migrated_v1"
+
+    /// Migrates keys and `known_hosts` once from the legacy `Application Support` path
+    /// (which contains a space and broke `wezterm-ssh`'s `split_whitespace()` parser).
+    private static func migrateLegacyApplicationSupportIfNeeded(to newAppDir: URL) {
+        guard !UserDefaults.standard.bool(forKey: legacyMigrationKey) else { return }
+        defer { UserDefaults.standard.set(true, forKey: legacyMigrationKey) }
+
+        guard let legacyBase = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return
+        }
+        let legacySshDir = legacyBase
+            .appendingPathComponent("WezMobile", isDirectory: true)
+            .appendingPathComponent("ssh", isDirectory: true)
+        guard fileManager.fileExists(atPath: legacySshDir.path) else { return }
+
+        let newSshDir = newAppDir.appendingPathComponent("ssh", isDirectory: true)
+        let newIdentitiesDir = newSshDir.appendingPathComponent("identities", isDirectory: true)
+        try? fileManager.createDirectory(at: newIdentitiesDir, withIntermediateDirectories: true)
+        excludeFromBackup(newSshDir)
+
+        let legacyIdentitiesDir = legacySshDir.appendingPathComponent("identities", isDirectory: true)
+        if let items = try? fileManager.contentsOfDirectory(
+            at: legacyIdentitiesDir,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) {
+            for item in items {
+                let dest = newIdentitiesDir.appendingPathComponent(item.lastPathComponent)
+                if !fileManager.fileExists(atPath: dest.path) {
+                    try? fileManager.copyItem(at: item, to: dest)
+                    if isPrivateKeyFileName(item.lastPathComponent) {
+                        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: dest.path)
+                    }
+                    excludeFromBackup(dest)
+                }
+                try? fileManager.removeItem(at: item)
+            }
+        }
+
+        let legacyKnownHosts = legacySshDir.appendingPathComponent("known_hosts")
+        let newKnownHosts = newSshDir.appendingPathComponent("known_hosts")
+        if fileManager.fileExists(atPath: legacyKnownHosts.path) {
+            if !fileManager.fileExists(atPath: newKnownHosts.path) {
+                try? fileManager.copyItem(at: legacyKnownHosts, to: newKnownHosts)
+                excludeFromBackup(newKnownHosts)
+            }
+            try? fileManager.removeItem(at: legacyKnownHosts)
+        }
     }
 
     static var appFilesDirPath: String {
@@ -152,6 +205,15 @@ enum SshKeyStore {
         let pubURL = identitiesDirURL.appendingPathComponent("\(clean).pub")
         try? fileManager.removeItem(at: privURL)
         try? fileManager.removeItem(at: pubURL)
+
+        if let legacyBase = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            let legacyIdentities = legacyBase
+                .appendingPathComponent("WezMobile", isDirectory: true)
+                .appendingPathComponent("ssh", isDirectory: true)
+                .appendingPathComponent("identities", isDirectory: true)
+            try? fileManager.removeItem(at: legacyIdentities.appendingPathComponent(clean))
+            try? fileManager.removeItem(at: legacyIdentities.appendingPathComponent("\(clean).pub"))
+        }
     }
 
     static func renameKey(from oldName: String, to newName: String) throws -> String {

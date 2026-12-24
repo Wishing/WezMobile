@@ -19,7 +19,7 @@ struct AppUpdatePlan: Equatable {
 
 enum AppUpdateParser {
     static let maxChangelogReleases = 6
-    static let fallbackReleasesPageURL = "https://github.com/Wishing/WezMobile/releases"
+    static let fallbackReleasesPageURL = SharedAppConfig.releasesPageURL
 
     static func parseSemVer(_ raw: String) -> [Int]? {
         let cleaned = raw

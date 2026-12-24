@@ -291,6 +291,11 @@ class MainActivity : AppCompatActivity() {
             onTerminalFocusRequested = { terminalSurface.requestFocus() }
             onPasteRequested = { pasteClipboardIntoTerminal() }
             onToggleImeRequested = { terminalSurface.toggleSoftInput() }
+            onShowImeRequested = {
+                terminalSurface.requestFocus()
+                terminalSurface.showSoftInput()
+            }
+            onHideImeRequested = { terminalSurface.hideSoftInput() }
         }
         terminalKeyboard.restoreComposerDrafts(loadComposerDrafts())
         terminalKeyboard.onComposerDraftsChanged = { drafts -> persistComposerDrafts(drafts) }

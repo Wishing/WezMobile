@@ -87,6 +87,66 @@ internal class GestureHintOverlay(
             ),
         )
 
+        val imeBanner = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = TerminalTheme.borderedBoxBackground(
+                context = context,
+                fillColor = TerminalTheme.CANVAS,
+                strokeColor = TerminalTheme.BORDER,
+                radiusDp = 10f,
+            )
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            addView(
+                TextView(context).apply {
+                    text = "↕"
+                    textSize = 14f
+                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                    setTextColor(TerminalTheme.CYAN)
+                    gravity = Gravity.CENTER
+                    background = TerminalTheme.borderedBoxBackground(
+                        context = context,
+                        fillColor = TerminalTheme.CYAN_TINT,
+                        strokeColor = TerminalTheme.CYAN_DIM,
+                        radiusDp = 6f,
+                    )
+                },
+                LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+                    marginEnd = dp(10)
+                },
+            )
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(
+                        TextView(context).apply {
+                            setText(R.string.gesture_guide_ime_title)
+                            textSize = 12f
+                            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                            setTextColor(TerminalTheme.INK_PRIMARY)
+                        },
+                    )
+                    addView(
+                        TextView(context).apply {
+                            setText(R.string.gesture_guide_ime_desc)
+                            textSize = 11f
+                            setTextColor(TerminalTheme.INK_MUTED)
+                        },
+                    )
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+        }
+        card.addView(
+            imeBanner,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = dp(10)
+            },
+        )
+
         val dismissButton = MaterialButton(context).apply {
             setText(R.string.gesture_guide_dismiss)
             textSize = 13f

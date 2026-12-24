@@ -14,9 +14,9 @@ struct DownloadedIpaUpdate: Equatable {
 final class AppUpdater: ObservableObject {
     static let shared = AppUpdater()
 
-    static let releasesListAPI = "https://api.github.com/repos/Wishing/WezMobile/releases?per_page=10"
-    static let releasesPageURL = "https://github.com/Wishing/WezMobile/releases"
-    static let altStoreSourceURL = "https://github.com/Wishing/WezMobile/releases/latest/download/altstore-source.json"
+    static let releasesListAPI = SharedAppConfig.releasesListAPI
+    static let releasesPageURL = SharedAppConfig.releasesPageURL
+    static let altStoreSourceURL = SharedAppConfig.altStoreSourceURL
 
     private let checkIntervalSeconds: TimeInterval = 24 * 60 * 60
     private let keyLastCheck = "updater_last_check_s"
@@ -117,37 +117,37 @@ final class AppUpdater: ObservableObject {
 
         isChecking = true
         errorText = nil
-        statusText = L10n.tr("updater.checking")
+        statusText = L10n.tr("update_checking")
 
         Task {
             defer { isChecking = false }
             guard let url = URL(string: Self.releasesListAPI) else { return }
             var request = URLRequest(url: url, timeoutInterval: 15)
-            request.setValue("WezMobile", forHTTPHeaderField: "User-Agent")
+            request.setValue(SharedAppConfig.userAgent, forHTTPHeaderField: "User-Agent")
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
 
             do {
                 let (data, response) = try await URLSession.shared.data(for: request)
                 guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                    if manual { statusText = L10n.tr("updater.check_failed") }
+                    if manual { statusText = L10n.tr("update_check_failed_title") }
                     return
                 }
                 defaults.set(now, forKey: keyLastCheck)
                 let releases = AppUpdateParser.parseReleasesListJson(data)
                 guard let plan = AppUpdateParser.buildUpdatePlan(releases: releases, currentVersion: currentAppVersion) else {
                     updatePlan = nil
-                    statusText = L10n.tr("updater.up_to_date")
+                    statusText = L10n.tr("update_up_to_date_title")
                     return
                 }
                 updatePlan = plan
-                statusText = L10n.tr("updater.available", plan.latestRelease.tagName)
+                statusText = L10n.tr("update_available_title", plan.latestRelease.tagName)
                 let ignored = defaults.string(forKey: keyIgnoredVersion)
                 if manual || ignored != plan.latestRelease.version {
                     showUpdateSheet = true
                 }
             } catch {
                 if manual {
-                    statusText = L10n.tr("updater.check_failed")
+                    statusText = L10n.tr("update_check_failed_title")
                     errorText = error.localizedDescription
                 }
             }
@@ -167,7 +167,7 @@ final class AppUpdater: ObservableObject {
         isDownloading = true
         downloadProgress = 0
         errorText = nil
-        statusText = L10n.tr("updater.downloading")
+        statusText = L10n.tr("update_downloading_title")
 
         let destURL = updatesDirURL.appendingPathComponent(release.ipaName)
         let tempURL = updatesDirURL.appendingPathComponent("\(release.ipaName).part")
@@ -176,7 +176,7 @@ final class AppUpdater: ObservableObject {
             defer { isDownloading = false }
             do {
                 var request = URLRequest(url: ipaURL, timeoutInterval: 60)
-                request.setValue("WezMobile", forHTTPHeaderField: "User-Agent")
+                request.setValue(SharedAppConfig.userAgent, forHTTPHeaderField: "User-Agent")
                 let (bytes, response) = try await URLSession.shared.bytes(for: request)
                 guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                     throw URLError(.badServerResponse)
@@ -214,9 +214,9 @@ final class AppUpdater: ObservableObject {
 
                 let actualSha = hasher.finalize().map { String(format: "%02x", $0) }.joined()
                 if let shaUrlString = release.sha256Url, let shaURL = URL(string: shaUrlString) {
-                    statusText = L10n.tr("updater.verifying")
+                    statusText = L10n.tr("update_verifying_sha256")
                     var shaReq = URLRequest(url: shaURL, timeoutInterval: 15)
-                    shaReq.setValue("WezMobile", forHTTPHeaderField: "User-Agent")
+                    shaReq.setValue(SharedAppConfig.userAgent, forHTTPHeaderField: "User-Agent")
                     let (shaData, _) = try await URLSession.shared.data(for: shaReq)
                     if let shaText = String(data: shaData, encoding: .utf8),
                        let expectedSha = AppUpdateParser.parseExpectedSha256(shaText),
@@ -225,7 +225,7 @@ final class AppUpdater: ObservableObject {
                         throw NSError(
                             domain: "WezMobile.AppUpdater",
                             code: 1,
-                            userInfo: [NSLocalizedDescriptionKey: L10n.tr("updater.sha_mismatch")]
+                            userInfo: [NSLocalizedDescriptionKey: L10n.tr("update_checksum_mismatch")]
                         )
                     }
                 }
@@ -235,11 +235,11 @@ final class AppUpdater: ObservableObject {
                 UserDefaults.standard.set(release.ipaName, forKey: keyVerifiedName)
                 UserDefaults.standard.set(release.version, forKey: keyVerifiedVersion)
                 verifiedLocalIpaURL = destURL
-                statusText = L10n.tr("updater.ready_to_install", release.tagName)
+                statusText = L10n.tr("settings_updates_downloaded_summary", release.tagName)
             } catch {
                 try? FileManager.default.removeItem(at: tempURL)
                 errorText = error.localizedDescription
-                statusText = L10n.tr("updater.download_failed")
+                statusText = L10n.tr("update_download_failed_title")
             }
         }
     }
@@ -330,7 +330,7 @@ struct UpdatePromptSheet: View {
                                 Button {
                                     updater.shareIpaURL = localURL
                                 } label: {
-                                    Label(L10n.tr("updater.share_ipa"), systemImage: "square.and.arrow.up")
+                                    Label(L10n.tr("updater_share_ipa"), systemImage: "square.and.arrow.up")
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 10)
                                         .background(RoundedRectangle(cornerRadius: 8).fill(TerminalTheme.cyan))
@@ -341,7 +341,7 @@ struct UpdatePromptSheet: View {
                                 Button {
                                     updater.downloadAndVerifyLatest()
                                 } label: {
-                                    Label(L10n.tr("updater.download_verify"), systemImage: "arrow.down.circle.fill")
+                                    Label(L10n.tr("updater_download_verify_ipa"), systemImage: "arrow.down.circle.fill")
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 10)
                                         .background(RoundedRectangle(cornerRadius: 8).fill(TerminalTheme.cyan))
@@ -392,7 +392,7 @@ struct UpdatePromptSheet: View {
 
                             if let htmlURL = URL(string: plan.latestRelease.htmlUrl) {
                                 Link(destination: htmlURL) {
-                                    Text(L10n.tr("updater.open_release"))
+                                    Text(L10n.tr("update_open_github"))
                                         .font(.caption.weight(.medium))
                                         .foregroundStyle(TerminalTheme.inkMuted)
                                         .padding(.top, 4)
@@ -404,16 +404,16 @@ struct UpdatePromptSheet: View {
                 .padding(16)
             }
             .background(TerminalTheme.canvas.ignoresSafeArea())
-            .navigationTitle(L10n.tr("updater.title"))
+            .navigationTitle(L10n.tr("update_available_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.tr("updater.ignore")) {
+                    Button(L10n.tr("update_ignore_version")) {
                         updater.ignoreLatestVersion()
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.tr("common.close")) {
+                    Button(L10n.tr("update_later")) {
                         dismiss()
                     }
                 }

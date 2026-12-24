@@ -8,6 +8,8 @@ DERIVED_DATA="${IOS_DIR}/Build/DerivedData"
 DIST_DIR="${IOS_DIR}/Build/dist"
 STAGE_DIR="${IOS_DIR}/Build/ipa-stage"
 
+python3 "${REPO_ROOT}/scripts/sync-shared.py"
+
 if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
   VERSION_TAG="${GITHUB_REF_NAME}"
 else

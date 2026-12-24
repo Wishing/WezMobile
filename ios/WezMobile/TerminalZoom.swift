@@ -2,10 +2,10 @@ import CoreGraphics
 import Foundation
 
 enum TerminalZoom {
-    static let minPercent = 50
-    static let maxPercent = 200
-    static let stepPercent = 5
-    static let defaultPercent = 100
+    static let minPercent = SharedAppConfig.zoomMinPercent
+    static let maxPercent = SharedAppConfig.zoomMaxPercent
+    static let stepPercent = SharedAppConfig.zoomStepPercent
+    static let defaultPercent = SharedAppConfig.zoomDefaultPercent
 
     private static let userDefaultsKey = "terminal_zoom_percent"
 
@@ -34,10 +34,10 @@ enum TerminalZoom {
     }
 
     static func cellSizePx(densityDpi: Int32, percent: Int) -> (width: Int, height: Int) {
-        let densityScale = max(Float(densityDpi), 120.0) / 160.0
+        let densityScale = max(Float(densityDpi), SharedAppConfig.zoomMinDensityDpi) / SharedAppConfig.zoomBaseDensityDpi
         let zoom = Float(clamp(percent)) / 100.0
-        let cellWidth = max(1, Int((11.0 * densityScale * zoom).rounded()))
-        let cellHeight = max(1, Int((21.0 * densityScale * zoom).rounded()))
+        let cellWidth = max(1, Int((SharedAppConfig.zoomBaseCellWidth * densityScale * zoom).rounded()))
+        let cellHeight = max(1, Int((SharedAppConfig.zoomBaseCellHeight * densityScale * zoom).rounded()))
         return (width: cellWidth, height: cellHeight)
     }
 

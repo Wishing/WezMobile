@@ -2,7 +2,7 @@ import SwiftUI
 
 @MainActor
 final class TerminalSessionViewModel: ObservableObject {
-    @Published var statusText: String = L10n.tr("status.disconnected")
+    @Published var statusText: String = L10n.tr("ssh_disconnected")
     @Published var isConnected: Bool = false
     @Published var isMuxMode: Bool = false
     @Published var muxTabCount: Int = 0
@@ -26,8 +26,10 @@ final class TerminalSessionViewModel: ObservableObject {
 
     private let reconnectController = MuxReconnectController()
     private var networkMonitor: NetworkChangeMonitor?
-    private var hasActiveSession: Bool = false
+    @Published private(set) var hasActiveSession: Bool = false
+    @Published var isKeyboardVisible: Bool = false
     private var isManualDisconnect: Bool = false
+    private var hadAttachedInCurrentSession: Bool = false
     private var isProbingMux: Bool = false
     private var toastClearWorkItem: DispatchWorkItem?
 
@@ -85,9 +87,14 @@ final class TerminalSessionViewModel: ObservableObject {
     func connect(profile: ConnectionProfile, isAutoReconnect: Bool = false) {
         if hasActiveSession || isConnected {
             disconnect(isAutoReconnect: isAutoReconnect)
+        } else {
+            // Ensure stale Rust session slots are always cleared before re-attaching.
+            _ = RustBridge.muxDetach()
+            _ = RustBridge.sshDisconnect()
         }
         if !isAutoReconnect {
             reconnectController.reset()
+            hadAttachedInCurrentSession = false
         }
         isManualDisconnect = false
 
@@ -105,8 +112,8 @@ final class TerminalSessionViewModel: ObservableObject {
         case .ok(let json, _, _):
             transportJson = json
         case .error(let err):
-            statusText = L10n.tr("status.route_error")
-            authController.enqueueError(title: L10n.tr("common.route_error"), message: err.localizedDescription)
+            statusText = L10n.tr("status_route_error")
+            authController.enqueueError(title: L10n.tr("status_route_error"), message: err.localizedDescription)
             return
         }
 
@@ -120,7 +127,7 @@ final class TerminalSessionViewModel: ObservableObject {
         isMuxMode = profile.useMux
         isConnected = false
         hasActiveSession = true
-        statusText = isAutoReconnect ? L10n.tr("status.reconnecting") : L10n.tr("status.connecting")
+        statusText = isAutoReconnect ? L10n.tr("mux_reconnecting") : L10n.tr("ssh_connecting_short")
 
         if profile.useMux {
             reconnectController.markStarting()
@@ -138,11 +145,11 @@ final class TerminalSessionViewModel: ObservableObject {
             if let err {
                 hasActiveSession = false
                 isMuxMode = false
-                statusText = L10n.tr("status.disconnected")
+                statusText = L10n.tr("ssh_disconnected")
                 if isAutoReconnect {
                     scheduleMuxReconnect()
                 } else {
-                    authController.enqueueError(title: L10n.tr("common.sshmux_error"), message: err)
+                    authController.enqueueError(title: L10n.tr("mux_error_title"), message: err)
                 }
             }
         } else {
@@ -156,8 +163,8 @@ final class TerminalSessionViewModel: ObservableObject {
             )
             if let err {
                 hasActiveSession = false
-                statusText = L10n.tr("status.disconnected")
-                authController.enqueueError(title: L10n.tr("common.ssh_error"), message: err)
+                statusText = L10n.tr("ssh_disconnected")
+                authController.enqueueError(title: L10n.tr("ssh_error_title"), message: err)
             }
         }
     }
@@ -222,17 +229,19 @@ final class TerminalSessionViewModel: ObservableObject {
                 self.connect(profile: target, isAutoReconnect: true)
             }
         }) {
-            statusText = L10n.tr("status.reconnecting_in", Int(delay.rounded()))
+            statusText = L10n.tr("mux_reconnect_scheduled", Int(delay.rounded()))
         }
     }
 
     private func drainEvents() {
         if isMuxMode {
-            while let raw = RustBridge.muxPollEvent() {
+            while !authController.hasPendingInteractiveChallenge,
+                  let raw = RustBridge.muxPollEvent() {
                 handleMuxEvent(raw)
             }
         } else {
-            while let raw = RustBridge.sshPollEvent() {
+            while !authController.hasPendingInteractiveChallenge,
+                  let raw = RustBridge.sshPollEvent() {
                 handleSshEvent(raw)
             }
         }
@@ -268,44 +277,48 @@ final class TerminalSessionViewModel: ObservableObject {
 
         switch type {
         case "connecting":
-            let message = json["message"] as? String ?? L10n.tr("status.connecting")
+            let message = json["message"] as? String ?? L10n.tr("ssh_connecting_short")
             statusText = message
         case "verify_host":
-            let title = json["title"] as? String ?? L10n.tr("common.verify_host_key")
-            let message = json["message"] as? String ?? L10n.tr("common.trust_host_key_prompt")
+            let title = json["title"] as? String ?? L10n.tr("ssh_verify_host_title")
+            let message = json["message"] as? String ?? L10n.tr("ssh_verify_host_title")
             authController.enqueueHostVerify(isMux: true, title: title, message: message)
         case "authenticate":
             enqueueAuth(isMux: true, json: json)
         case "attached":
             reconnectController.reset()
+            hadAttachedInCurrentSession = true
             isConnected = true
             hasActiveSession = true
-            statusText = activeProfile?.displayName ?? L10n.tr("status.connected")
+            statusText = activeProfile?.displayName ?? L10n.tr("ssh_connected_host")
             restorePreferredMuxTabIfNeeded()
             refreshMuxState()
         case "tabs_changed":
             refreshMuxState()
         case "detached":
             let reason = json["reason"] as? String
+            _ = RustBridge.muxDetach()
             isConnected = false
             hasActiveSession = false
             muxTabCount = 0
             muxTabIndex = 0
-            statusText = L10n.tr("status.disconnected")
-            if !isManualDisconnect, activeProfile?.useMux == true {
+            historyOffset = 0
+            statusText = L10n.tr("ssh_disconnected")
+            if !isManualDisconnect, hadAttachedInCurrentSession, activeProfile?.useMux == true {
                 scheduleMuxReconnect()
             } else if let reason, !reason.isEmpty {
-                authController.enqueueError(title: L10n.tr("common.sshmux_detached"), message: reason)
+                authController.enqueueError(title: L10n.tr("mux_detached"), message: reason)
             }
         case "error":
             let message = json["message"] as? String ?? "Unknown SSHMUX error"
+            _ = RustBridge.muxDetach()
             isConnected = false
             hasActiveSession = false
-            statusText = L10n.tr("status.error")
-            if !isManualDisconnect, activeProfile?.useMux == true {
+            statusText = L10n.tr("ssh_unknown_error")
+            if !isManualDisconnect, hadAttachedInCurrentSession, activeProfile?.useMux == true {
                 scheduleMuxReconnect()
             } else {
-                authController.enqueueError(title: L10n.tr("common.sshmux_error"), message: message)
+                authController.enqueueError(title: L10n.tr("mux_error_title"), message: message)
             }
         default:
             break
@@ -317,38 +330,56 @@ final class TerminalSessionViewModel: ObservableObject {
               let type = json["type"] as? String else { return }
 
         switch type {
-        case "host_verification_failed":
-            let title = json["title"] as? String ?? L10n.tr("common.verify_host_key")
-            let message = json["message"] as? String ?? L10n.tr("common.trust_host_key_prompt")
+        case "banner":
+            if let message = json["message"] as? String, !message.isEmpty {
+                statusText = message
+            }
+        case "verify_host":
+            let title = json["title"] as? String ?? L10n.tr("ssh_verify_host_title")
+            let message = json["message"] as? String ?? L10n.tr("ssh_verify_host_title")
             authController.enqueueHostVerify(isMux: false, title: title, message: message)
+        case "host_verification_failed":
+            _ = RustBridge.sshDisconnect()
+            isConnected = false
+            hasActiveSession = false
+            statusText = L10n.tr("ssh_unknown_error")
+            let address = json["remote_address"] as? String ?? ""
+            let fingerprint = json["fingerprint"] as? String ?? ""
+            let message = address.isEmpty && fingerprint.isEmpty
+                ? L10n.tr("ssh_verify_host_title")
+                : "\(address)\n\(fingerprint)"
+            authController.enqueueError(title: L10n.tr("ssh_verify_host_title"), message: message)
         case "authenticate":
             enqueueAuth(isMux: false, json: json)
         case "authenticated":
-            statusText = L10n.tr("status.opening_shell")
+            statusText = L10n.tr("ssh_opening_pty")
             if let err = RustBridge.sshOpenPty() {
-                statusText = L10n.tr("status.pty_error")
-                authController.enqueueError(title: L10n.tr("common.pty_error"), message: err)
+                statusText = L10n.tr("ssh_unknown_error")
+                authController.enqueueError(title: L10n.tr("ssh_unknown_error"), message: err)
             }
         case "pty_ready":
             isConnected = true
             hasActiveSession = true
-            statusText = activeProfile?.displayName ?? L10n.tr("status.connected")
+            statusText = activeProfile?.displayName ?? L10n.tr("ssh_connected_host")
         case "pty_exited":
+            _ = RustBridge.sshDisconnect()
             isConnected = false
             hasActiveSession = false
-            statusText = L10n.tr("status.disconnected")
+            statusText = L10n.tr("ssh_disconnected")
         case "pty_error":
-            let message = json["message"] as? String ?? L10n.tr("common.pty_error")
+            _ = RustBridge.sshDisconnect()
+            let message = json["message"] as? String ?? L10n.tr("ssh_unknown_error")
             isConnected = false
             hasActiveSession = false
-            statusText = L10n.tr("status.pty_error")
-            authController.enqueueError(title: L10n.tr("common.pty_error"), message: message)
-        case "error":
-            let message = json["message"] as? String ?? L10n.tr("common.ssh_error")
+            statusText = L10n.tr("ssh_unknown_error")
+            authController.enqueueError(title: L10n.tr("ssh_unknown_error"), message: message)
+        case "error", "control_error":
+            _ = RustBridge.sshDisconnect()
+            let message = json["message"] as? String ?? L10n.tr("ssh_error_title")
             isConnected = false
             hasActiveSession = false
-            statusText = L10n.tr("status.error")
-            authController.enqueueError(title: L10n.tr("common.ssh_error"), message: message)
+            statusText = L10n.tr("ssh_unknown_error")
+            authController.enqueueError(title: L10n.tr("ssh_error_title"), message: message)
         default:
             break
         }
@@ -360,10 +391,12 @@ final class TerminalSessionViewModel: ObservableObject {
         let rawPrompts = json["prompts"] as? [[String: Any]] ?? []
         let prompts: [AuthPromptItem]
         if rawPrompts.isEmpty {
-            prompts = [AuthPromptItem(prompt: L10n.tr("common.password"), echo: false)]
+            prompts = [AuthPromptItem(prompt: L10n.tr("ssh_authentication_answer"), echo: false)]
         } else {
             prompts = rawPrompts.map { item in
-                let text = item["prompt"] as? String ?? L10n.tr("common.password")
+                let text = (item["prompt"] as? String)
+                    ?? (item["text"] as? String)
+                    ?? L10n.tr("ssh_authentication_answer")
                 let echo = item["echo"] as? Bool ?? false
                 return AuthPromptItem(prompt: text, echo: echo)
             }
@@ -407,12 +440,14 @@ final class TerminalSessionViewModel: ObservableObject {
 
     func switchMuxTab(delta: Int) {
         if RustBridge.muxActivateRelative(delta: Int32(delta)) == nil {
+            historyOffset = 0
             refreshMuxState()
         }
     }
 
     func createMuxTab() {
         if RustBridge.muxSpawnTab() == nil {
+            historyOffset = 0
             refreshMuxState()
         }
     }
@@ -423,9 +458,16 @@ final class TerminalSessionViewModel: ObservableObject {
         }
     }
 
+    func cancelInteractiveConnect() {
+        isManualDisconnect = true
+        hadAttachedInCurrentSession = false
+        reconnectController.reset()
+    }
+
     func disconnect(isAutoReconnect: Bool = false) {
         if !isAutoReconnect {
             isManualDisconnect = true
+            hadAttachedInCurrentSession = false
             reconnectController.reset()
         }
         if isMuxMode {
@@ -441,7 +483,7 @@ final class TerminalSessionViewModel: ObservableObject {
         }
         muxTabCount = 0
         muxTabIndex = 0
-        statusText = L10n.tr("status.disconnected")
+        statusText = L10n.tr("ssh_disconnected")
     }
 }
 
@@ -453,16 +495,32 @@ struct MainTerminalView: View {
     @StateObject private var selection = TerminalSelectionController()
     @ObservedObject private var updater = AppUpdater.shared
     @State private var scrollToBottomTrigger: (() -> Void)?
+    @State private var showKeyboardTrigger: (() -> Void)?
 
     var body: some View {
         ZStack {
             VStack(spacing: 0) {
-                topStatusBar
-                if session.isMuxMode && session.muxTabCount > 0 {
-                    muxTabBar
+                topBar
+                ZStack(alignment: .bottom) {
+                    terminalViewport
+                        .padding(.bottom, SharedThemeTokens.extraKeysHeightDp)
+                        .ignoresSafeArea(.keyboard, edges: .bottom)
+                    TerminalKeyboardView(
+                        model: keyboard,
+                        onShowKeyboard: {
+                            showKeyboardTrigger?()
+                        },
+                        onHideKeyboard: {
+                            UIApplication.shared.sendAction(
+                                #selector(UIResponder.resignFirstResponder),
+                                to: nil,
+                                from: nil,
+                                for: nil
+                            )
+                        }
+                    )
                 }
-                terminalViewport
-                TerminalKeyboardView(model: keyboard)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(TerminalTheme.oledBlack)
 
@@ -475,6 +533,7 @@ struct MainTerminalView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .tint(TerminalTheme.cyan)
         .onAppear {
             keyboard.terminalReady = session.terminalReady
             session.replayPendingChallenges()
@@ -485,22 +544,23 @@ struct MainTerminalView: View {
         .onChange(of: scenePhase) { newPhase in
             session.handleScenePhaseChange(newPhase)
         }
-        .alert(L10n.tr("tab.close_title"), isPresented: $session.showCloseTabConfirm) {
-            Button(L10n.tr("common.cancel"), role: .cancel) {}
-            Button(L10n.tr("tab.close_confirm"), role: .destructive) {
+        .alert(L10n.tr("mux_close_tab_title"), isPresented: $session.showCloseTabConfirm) {
+            Button(L10n.tr("selection_cancel"), role: .cancel) {}
+            Button(L10n.tr("mux_close_tab"), role: .destructive) {
                 session.closeActiveMuxTab()
             }
         } message: {
-            Text(L10n.tr("tab.close_message", session.muxTabIndex + 1, max(session.muxTabCount, 1)))
+            Text(L10n.tr("mux_close_tab_message", session.muxTabIndex + 1, max(session.muxTabCount, 1)))
         }
         .alert(
             hostVerifyTitle,
             isPresented: isHostVerifyPresented
         ) {
-            Button(L10n.tr("common.reject"), role: .destructive) {
+            Button(L10n.tr("ssh_reject_host"), role: .destructive) {
+                session.cancelInteractiveConnect()
                 session.authController.answerHostVerification(trust: false)
             }
-            Button(L10n.tr("common.trust")) {
+            Button(L10n.tr("ssh_trust_host")) {
                 session.authController.answerHostVerification(trust: true)
             }
         } message: {
@@ -510,7 +570,7 @@ struct MainTerminalView: View {
             errorAlertTitle,
             isPresented: isErrorAlertPresented
         ) {
-            Button(L10n.tr("common.ok")) {
+            Button(L10n.tr("gesture_guide_dismiss")) {
                 session.authController.dismissError()
             }
         } message: {
@@ -579,7 +639,7 @@ struct MainTerminalView: View {
 
     private var hostVerifyTitle: String {
         if case .hostVerify(_, _, let title, _) = session.authController.currentChallenge { return title }
-        return L10n.tr("common.verify_host_key")
+        return L10n.tr("ssh_verify_host_title")
     }
 
     private var hostVerifyMessage: String {
@@ -603,7 +663,7 @@ struct MainTerminalView: View {
 
     private var errorAlertTitle: String {
         if case .errorAlert(_, let title, _) = session.authController.currentChallenge { return title }
-        return L10n.tr("common.error")
+        return L10n.tr("ssh_unknown_error")
     }
 
     private var errorAlertMessage: String {
@@ -625,91 +685,104 @@ struct MainTerminalView: View {
         )
     }
 
-    private var topStatusBar: some View {
+    private var topBar: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Circle()
                     .fill(session.statusDotColor)
                     .frame(width: 8, height: 8)
 
-                Text(session.statusText)
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(TerminalTheme.inkPrimary)
-                    .lineLimit(1)
+                if session.isMuxMode && session.muxTabCount > 0 {
+                    muxIconButton("chevron.left", disabled: session.muxTabIndex <= 0) {
+                        session.switchMuxTab(delta: -1)
+                    }
+
+                    Text("\(session.muxTabIndex + 1)/\(max(session.muxTabCount, 1))")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(TerminalTheme.inkPrimary)
+                        .padding(.horizontal, 4)
+
+                    muxIconButton("chevron.right", disabled: session.muxTabIndex >= session.muxTabCount - 1) {
+                        session.switchMuxTab(delta: 1)
+                    }
+
+                    muxIconButton("plus") {
+                        session.createMuxTab()
+                    }
+
+                    muxIconButton("xmark", tint: TerminalTheme.crimson) {
+                        session.showCloseTabConfirm = true
+                    }
+                } else {
+                    Text(session.statusText)
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .foregroundStyle(TerminalTheme.inkPrimary)
+                        .lineLimit(1)
+                }
 
                 Spacer()
-
-                Button {
-                    if session.isConnected {
-                        session.disconnect()
-                    } else {
-                        session.showConnectionSheet = true
-                    }
-                } label: {
-                    Text(session.isConnected ? L10n.tr("status.disconnect") : L10n.tr("status.connect"))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(session.isConnected ? TerminalTheme.crimson : TerminalTheme.cyan)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            Capsule()
-                                .fill(session.isConnected ? TerminalTheme.crimsonTint : TerminalTheme.cyanTint)
-                        )
-                }
-                .buttonStyle(.plain)
 
                 Button {
                     session.showSettingsSheet = true
                 } label: {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(TerminalTheme.inkMuted)
-                        .frame(width: 28, height: 28)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(TerminalTheme.inkPrimary)
+                        .frame(width: 28, height: 26)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(TerminalTheme.surface)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(TerminalTheme.border, lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    if session.isConnected || session.hasActiveSession {
+                        session.disconnect()
+                    } else {
+                        session.showConnectionSheet = true
+                    }
+                } label: {
+                    let active = session.isConnected || session.hasActiveSession
+                    if active {
+                        Text(L10n.tr("ssh_disconnect"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(TerminalTheme.crimson)
+                            .padding(.horizontal, 10)
+                            .frame(height: 26)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(TerminalTheme.surface)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(TerminalTheme.crimson, lineWidth: 1)
+                            )
+                    } else {
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(TerminalTheme.cyan)
+                            .frame(width: 28, height: 26)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(TerminalTheme.cyanTint)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(TerminalTheme.cyan, lineWidth: 1)
+                            )
+                            .accessibilityLabel(L10n.tr("ssh_connect"))
+                    }
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .background(TerminalTheme.barSecondary)
-
-            TerminalTheme.hairlineDivider
-        }
-    }
-
-    private var muxTabBar: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                muxIconButton("chevron.left", disabled: session.muxTabIndex <= 0) {
-                    session.switchMuxTab(delta: -1)
-                }
-
-                Text("\(session.muxTabIndex + 1)/\(max(session.muxTabCount, 1))")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(TerminalTheme.inkPrimary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(TerminalTheme.activeFill)
-                    )
-
-                muxIconButton("chevron.right", disabled: session.muxTabIndex >= session.muxTabCount - 1) {
-                    session.switchMuxTab(delta: 1)
-                }
-
-                Spacer()
-
-                muxIconButton("plus") {
-                    session.createMuxTab()
-                }
-
-                muxIconButton("xmark", tint: TerminalTheme.crimson) {
-                    session.showCloseTabConfirm = true
-                }
-            }
             .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(TerminalTheme.canvas)
+            .frame(height: SharedThemeTokens.topBarHeightDp)
+            .background(TerminalTheme.barSecondary)
 
             TerminalTheme.hairlineDivider
         }
@@ -723,9 +796,17 @@ struct MainTerminalView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(disabled ? TerminalTheme.inkMuted.opacity(0.45) : tint)
-                .frame(width: 26, height: 22)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(disabled ? TerminalTheme.inkMuted.opacity(0.4) : tint)
+                .frame(width: SharedThemeTokens.topBarButtonWidthDp, height: SharedThemeTokens.topBarButtonHeightDp)
+                .background(
+                    RoundedRectangle(cornerRadius: SharedThemeTokens.topBarButtonCornerRadiusDp, style: .continuous)
+                        .fill(TerminalTheme.surface)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: SharedThemeTokens.topBarButtonCornerRadiusDp, style: .continuous)
+                        .strokeBorder(TerminalTheme.border, lineWidth: SharedThemeTokens.borderWidthDp)
+                )
         }
         .buttonStyle(.plain)
         .disabled(disabled)
@@ -740,7 +821,13 @@ struct MainTerminalView: View {
                     modifierProvider: { keyboard.readAndConsumeModifiers().metaState },
                     onFrameTick: { session.pumpFrame() },
                     onZoomChanged: { session.zoomPercent = $0 },
-                    onHistoryOffsetChanged: { session.historyOffset = $0 }
+                    onHistoryOffsetChanged: { session.historyOffset = $0 },
+                    onKeyboardVisibilityChanged: { session.isKeyboardVisible = $0 },
+                    onShowKeyboardReady: { trigger in
+                        DispatchQueue.main.async {
+                            showKeyboardTrigger = trigger
+                        }
+                    }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -787,18 +874,18 @@ struct MainTerminalView: View {
                                 HStack(spacing: 4) {
                                     Image(systemName: "arrow.down")
                                         .font(.system(size: 11, weight: .bold))
-                                    Text(L10n.tr("viewport.bottom"))
+                                    Text(L10n.tr("history_live_button"))
                                         .font(.system(size: 11, weight: .semibold))
                                 }
                                 .foregroundStyle(TerminalTheme.inkOnAccent)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(Capsule().fill(TerminalTheme.cyan))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Capsule().fill(TerminalTheme.cyan.opacity(0.92)))
                                 .shadow(color: .black.opacity(0.45), radius: 8, y: 3)
                             }
                             .buttonStyle(.plain)
-                            .padding(.trailing, 14)
-                            .padding(.bottom, 12)
+                            .padding(.trailing, 10)
+                            .padding(.bottom, 8)
                         }
                     }
                 }
@@ -817,7 +904,7 @@ struct MainTerminalView: View {
                 .foregroundStyle(TerminalTheme.inkMuted)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
-            Button(L10n.tr("common.close")) {
+            Button(L10n.tr("update_later")) {
                 session.showConnectionSheet = false
                 session.showSettingsSheet = false
             }

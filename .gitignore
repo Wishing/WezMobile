@@ -32,3 +32,17 @@ local.properties
 .env.*
 ios/Build/
 ios/WezMobile.xcodeproj/
+
+# Generated/synced from shared/ by scripts/sync-shared.py
+android/app/src/main/res/values/strings.xml
+android/app/src/main/res/values-zh-rCN/strings.xml
+android/app/src/main/res/values/colors.xml
+android/app/src/main/res/drawable-nodpi/wezterm_icon.png
+android/app/src/main/assets/licenses/
+android/app/src/main/java/com/wishing/wezmobile/GeneratedSharedConfig.kt
+android/app/src/main/java/com/wishing/wezmobile/GeneratedThemeTokens.kt
+ios/WezMobile/en.lproj/Localizable.strings
+ios/WezMobile/zh-Hans.lproj/Localizable.strings
+ios/WezMobile/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+ios/WezMobile/GeneratedSharedConfig.swift
+ios/WezMobile/GeneratedThemeTokens.swift

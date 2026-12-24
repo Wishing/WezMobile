@@ -42,23 +42,26 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                displaySection
-                languageSection
-                sshKeysSection
-                proxiesSection
-                helpSection
-                updatesSection
-                aboutSection
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    languageSection
+                    displaySection
+                    sshKeysSection
+                    proxiesSection
+                    updatesSection
+                    developerSection
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
             .background(TerminalTheme.canvas)
-            .navigationTitle(L10n.tr("settings.title"))
+            .toolbarBackground(TerminalTheme.barSecondary, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .navigationTitle(L10n.tr("settings_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.tr("common.close")) {
+                    Button(L10n.tr("update_later")) {
                         dismiss()
                     }
                     .foregroundStyle(TerminalTheme.cyan)
@@ -91,11 +94,11 @@ struct SettingsView: View {
             .sheet(isPresented: $showProxyManageSheet) {
                 ProxyManageSheet(proxyStore: proxyStore, profileStore: profileStore)
             }
-            .alert(L10n.tr("keys.delete_title"), isPresented: deleteKeyAlertPresented) {
-                Button(L10n.tr("common.cancel"), role: .cancel) {
+            .alert(L10n.tr("ssh_key_delete_title"), isPresented: deleteKeyAlertPresented) {
+                Button(L10n.tr("selection_cancel"), role: .cancel) {
                     keyToDelete = nil
                 }
-                Button(L10n.tr("common.delete"), role: .destructive) {
+                Button(L10n.tr("ssh_key_delete_action"), role: .destructive) {
                     if let key = keyToDelete {
                         SshKeyStore.deleteKey(name: key.name)
                         keyToDelete = nil
@@ -103,16 +106,16 @@ struct SettingsView: View {
                     }
                 }
             } message: {
-                Text(L10n.tr("keys.delete_message", keyToDelete?.name ?? ""))
+                Text(L10n.tr("ssh_key_delete_message", keyToDelete?.name ?? ""))
             }
-            .alert(L10n.tr("keys.clear_known_hosts_title"), isPresented: $showClearKnownHostsConfirm) {
-                Button(L10n.tr("common.cancel"), role: .cancel) {}
-                Button(L10n.tr("keys.clear_known_hosts"), role: .destructive) {
+            .alert(L10n.tr("ssh_known_hosts_clear_title"), isPresented: $showClearKnownHostsConfirm) {
+                Button(L10n.tr("selection_cancel"), role: .cancel) {}
+                Button(L10n.tr("ssh_known_hosts_clear"), role: .destructive) {
                     SshKeyStore.clearKnownHosts()
                     refreshKeyState()
                 }
             } message: {
-                Text(L10n.tr("keys.clear_known_hosts_message"))
+                Text(L10n.tr("ssh_known_hosts_clear_message"))
             }
         }
         .preferredColorScheme(.dark)
@@ -126,60 +129,87 @@ struct SettingsView: View {
     }
 
     private var displaySection: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
+            TerminalTheme.obsidianSectionHeader(L10n.tr("settings_zoom_title"))
+
+            HStack {
+                Text(L10n.tr("settings_zoom_label"))
+                    .font(.subheadline)
+                    .foregroundStyle(TerminalTheme.inkPrimary)
+                Spacer()
+                Text("\(Int(sliderValue.rounded()))%")
+                    .font(.system(.subheadline, design: .monospaced).weight(.semibold))
+                    .foregroundStyle(TerminalTheme.cyan)
+            }
+
+            Slider(
+                value: $sliderValue,
+                in: Double(TerminalZoom.minPercent)...Double(TerminalZoom.maxPercent),
+                step: Double(TerminalZoom.stepPercent)
+            ) { editing in
+                if !editing {
+                    let clamped = TerminalZoom.clamp(Int(sliderValue.rounded()))
+                    zoomPercent = clamped
+                    TerminalZoom.save(clamped)
+                    _ = RustBridge.setTerminalZoom(Int32(clamped))
+                    _ = RustBridge.syncRemotePtySize()
+                }
+            }
+            .tint(TerminalTheme.cyan)
+
+            TerminalGridPreviewView(zoomPercent: Int(sliderValue.rounded()))
+
+            TerminalTheme.hairlineDivider
+
+            Button {
+                dismiss()
+                onShowGestureGuide()
+            } label: {
                 HStack {
-                    Text(L10n.tr("settings.zoom_label"))
+                    Label(L10n.tr("gesture_guide_title"), systemImage: "hand.tap")
+                        .font(.subheadline)
                         .foregroundStyle(TerminalTheme.inkPrimary)
                     Spacer()
-                    Text("\(Int(sliderValue.rounded()))%")
-                        .font(.system(.subheadline, design: .monospaced).weight(.semibold))
-                        .foregroundStyle(TerminalTheme.cyan)
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(TerminalTheme.inkMuted)
                 }
-
-                Slider(
-                    value: $sliderValue,
-                    in: Double(TerminalZoom.minPercent)...Double(TerminalZoom.maxPercent),
-                    step: Double(TerminalZoom.stepPercent)
-                ) { editing in
-                    if !editing {
-                        let clamped = TerminalZoom.clamp(Int(sliderValue.rounded()))
-                        zoomPercent = clamped
-                        TerminalZoom.save(clamped)
-                        _ = RustBridge.setTerminalZoom(Int32(clamped))
-                        _ = RustBridge.syncRemotePtySize()
-                    }
-                }
-                .tint(TerminalTheme.cyan)
-
-                TerminalGridPreviewView(zoomPercent: Int(sliderValue.rounded()))
+                .padding(.vertical, 2)
             }
-            .padding(.vertical, 4)
-        } header: {
-            Text(L10n.tr("settings.section.display"))
+            .buttonStyle(.plain)
         }
-        .listRowBackground(TerminalTheme.barSecondary)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .obsidianCard(background: TerminalTheme.surface, cornerRadius: 12, borderColor: TerminalTheme.border)
     }
 
     private var languageSection: some View {
-        Section {
-            Picker(L10n.tr("settings.section.language"), selection: $localization.language) {
-                ForEach(AppLanguage.allCases) { lang in
-                    Text(lang.displayName).tag(lang)
+        VStack(alignment: .leading, spacing: 10) {
+            TerminalTheme.obsidianSectionHeader(L10n.tr("settings_language_title"))
+            HStack {
+                Text(L10n.tr("settings_language_title"))
+                    .font(.subheadline)
+                    .foregroundStyle(TerminalTheme.inkPrimary)
+                Spacer()
+                Picker(L10n.tr("settings_language_title"), selection: $localization.language) {
+                    ForEach(AppLanguage.allCases) { lang in
+                        Text(lang.displayName).tag(lang)
+                    }
                 }
+                .pickerStyle(.menu)
+                .tint(TerminalTheme.cyan)
             }
-            .pickerStyle(.menu)
-            .tint(TerminalTheme.cyan)
-        } header: {
-            Text(L10n.tr("settings.section.language"))
         }
-        .listRowBackground(TerminalTheme.barSecondary)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .obsidianCard(background: TerminalTheme.surface, cornerRadius: 12, borderColor: TerminalTheme.border)
     }
 
     private var sshKeysSection: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 10) {
+            TerminalTheme.obsidianSectionHeader(L10n.tr("settings_keys_title"))
             if keyInfos.isEmpty {
-                Text(L10n.tr("keys.empty"))
+                Text(L10n.tr("ssh_keys_empty"))
                     .font(.subheadline)
                     .foregroundStyle(TerminalTheme.inkMuted)
             } else {
@@ -194,7 +224,7 @@ struct SettingsView: View {
                                     .font(.caption.monospaced())
                                     .foregroundStyle(TerminalTheme.inkMuted)
                                 if info.hasCompanionPublicKey {
-                                    Text(L10n.tr("keys.companion_pub"))
+                                    Text(L10n.tr("ssh_key_pub_badge"))
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(TerminalTheme.emerald)
                                         .padding(.horizontal, 5)
@@ -225,29 +255,38 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(TerminalTheme.canvas))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(TerminalTheme.border, lineWidth: 1))
                 }
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Button {
                     showDocumentPicker = true
                 } label: {
-                    Label(L10n.tr("keys.import"), systemImage: "square.and.arrow.down")
-                        .font(.subheadline.weight(.medium))
+                    Label(L10n.tr("ssh_key_import_file"), systemImage: "square.and.arrow.down")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(TerminalTheme.cyan)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(TerminalTheme.canvas))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(TerminalTheme.border, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
-
-                Spacer()
 
                 Button {
                     editingKeyName = ""
                     editingKeyContent = ""
                     showPasteKeySheet = true
                 } label: {
-                    Label(L10n.tr("keys.paste"), systemImage: "doc.on.clipboard")
-                        .font(.subheadline.weight(.medium))
+                    Label(L10n.tr("ssh_key_paste"), systemImage: "doc.on.clipboard")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(TerminalTheme.cyan)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(TerminalTheme.canvas))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(TerminalTheme.border, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
@@ -258,14 +297,17 @@ struct SettingsView: View {
                     .foregroundStyle(TerminalTheme.crimson)
             }
 
+            TerminalTheme.hairlineDivider
+
             HStack {
-                Text(L10n.tr("keys.known_hosts"))
+                Text(L10n.tr("ssh_known_hosts_label"))
+                    .font(.subheadline)
                     .foregroundStyle(TerminalTheme.inkPrimary)
                 Spacer()
-                Text(L10n.tr("keys.known_hosts_count", knownHostsCount))
+                Text(L10n.tr("ssh_known_hosts_count", knownHostsCount))
                     .font(.caption.monospaced())
                     .foregroundStyle(TerminalTheme.inkMuted)
-                Button(L10n.tr("keys.clear_known_hosts")) {
+                Button(L10n.tr("ssh_known_hosts_clear")) {
                     showClearKnownHostsConfirm = true
                 }
                 .font(.caption.weight(.semibold))
@@ -274,86 +316,54 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
                 .padding(.leading, 8)
             }
-        } header: {
-            Text(L10n.tr("settings.section.keys"))
         }
-        .listRowBackground(TerminalTheme.barSecondary)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .obsidianCard(background: TerminalTheme.surface, cornerRadius: 12, borderColor: TerminalTheme.border)
     }
 
     private var proxiesSection: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 10) {
+            TerminalTheme.obsidianSectionHeader(L10n.tr("settings_proxies_section"))
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.tr("proxy.title"))
+                    Text(L10n.tr("proxy_manage_title"))
+                        .font(.subheadline)
                         .foregroundStyle(TerminalTheme.inkPrimary)
                     Text(
                         proxyStore.proxies.isEmpty
-                            ? L10n.tr("proxy.none")
-                            : L10n.tr("proxy.count", proxyStore.proxies.count)
+                            ? L10n.tr("settings_proxies_summary_empty")
+                            : L10n.tr("settings_proxies_summary_count", proxyStore.proxies.count)
                     )
                     .font(.caption)
                     .foregroundStyle(TerminalTheme.inkMuted)
                 }
                 Spacer()
-                Button(L10n.tr("proxy.manage")) {
+                Button(L10n.tr("proxy_manage_action")) {
                     showProxyManageSheet = true
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(TerminalTheme.cyan)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(TerminalTheme.canvas))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(TerminalTheme.border, lineWidth: 1))
                 .buttonStyle(.plain)
             }
-        } header: {
-            Text(L10n.tr("settings.section.proxies"))
         }
-        .listRowBackground(TerminalTheme.barSecondary)
-    }
-
-    private var helpSection: some View {
-        Section {
-            Button {
-                dismiss()
-                onShowGestureGuide()
-            } label: {
-                HStack {
-                    Label(L10n.tr("settings.gesture_guide"), systemImage: "hand.tap")
-                        .foregroundStyle(TerminalTheme.inkPrimary)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(TerminalTheme.inkMuted)
-                }
-            }
-        } header: {
-            Text(L10n.tr("settings.section.help"))
-        }
-        .listRowBackground(TerminalTheme.barSecondary)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .obsidianCard(background: TerminalTheme.surface, cornerRadius: 12, borderColor: TerminalTheme.border)
     }
 
     private var updatesSection: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(L10n.tr("updater.check"))
-                    .foregroundStyle(TerminalTheme.inkPrimary)
+                TerminalTheme.obsidianSectionHeader(L10n.tr("settings_updates_title"))
                 Spacer()
-                if let plan = updater.updatePlan {
-                    Text(plan.latestRelease.tagName)
-                        .font(.caption2.monospaced().weight(.bold))
-                        .foregroundStyle(TerminalTheme.inkOnAccent)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(TerminalTheme.cyan))
-                }
-                Button {
-                    updater.checkForUpdates(manual: true)
-                } label: {
-                    if updater.isChecking {
-                        ProgressView().tint(TerminalTheme.cyan)
-                    } else {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .foregroundStyle(TerminalTheme.cyan)
-                    }
-                }
-                .buttonStyle(.plain)
+                Text("v\(appVersion)")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(TerminalTheme.inkMuted)
             }
 
             if !updater.statusText.isEmpty {
@@ -362,11 +372,40 @@ struct SettingsView: View {
                     .foregroundStyle(TerminalTheme.inkMuted)
             }
 
+            if let plan = updater.updatePlan {
+                Text(plan.latestRelease.tagName)
+                    .font(.caption2.monospaced().weight(.bold))
+                    .foregroundStyle(TerminalTheme.inkOnAccent)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(TerminalTheme.cyan))
+            }
+
+            Button {
+                updater.checkForUpdates(manual: true)
+            } label: {
+                HStack(spacing: 8) {
+                    if updater.isChecking {
+                        ProgressView().tint(TerminalTheme.cyan)
+                    } else {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                    }
+                    Text(L10n.tr("update_checking"))
+                        .font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(TerminalTheme.cyan)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(TerminalTheme.canvas))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(TerminalTheme.cyan.opacity(0.6), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
             if updater.verifiedLocalIpaURL != nil {
                 Button {
                     updater.showUpdateSheet = true
                 } label: {
-                    Label(L10n.tr("updater.share_ipa"), systemImage: "square.and.arrow.up")
+                    Label(L10n.tr("updater_share_ipa"), systemImage: "square.and.arrow.up")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(TerminalTheme.emerald)
                 }
@@ -377,61 +416,56 @@ struct SettingsView: View {
                 Button {
                     updater.addSource(scheme: updater.canOpenSideStore ? "sidestore" : "altstore")
                 } label: {
-                    Label(L10n.tr("updater.add_source"), systemImage: "plus.app")
+                    Label(L10n.tr("updater_add_source"), systemImage: "plus.app")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(TerminalTheme.cyan)
                 }
                 .buttonStyle(.plain)
             }
-        } header: {
-            Text(L10n.tr("updater.section"))
         }
-        .listRowBackground(TerminalTheme.barSecondary)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .obsidianCard(background: TerminalTheme.surface, cornerRadius: 12, borderColor: TerminalTheme.border)
     }
 
-    private var aboutSection: some View {
-        Section {
-            HStack {
-                Text(L10n.tr("settings.about.app_version"))
-                    .foregroundStyle(TerminalTheme.inkPrimary)
-                Spacer()
-                Text(appVersion)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(TerminalTheme.inkMuted)
-            }
-            HStack {
-                Text(L10n.tr("settings.about.core_version"))
-                    .foregroundStyle(TerminalTheme.inkPrimary)
-                Spacer()
-                Text(RustBridge.coreVersion())
-                    .font(.caption.monospaced())
-                    .foregroundStyle(TerminalTheme.inkMuted)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.tr("settings.about.license"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(TerminalTheme.inkPrimary)
-                Text(L10n.tr("settings.about.trademark"))
-                    .font(.caption2)
-                    .foregroundStyle(TerminalTheme.inkMuted)
-            }
-            .padding(.vertical, 2)
-            if let releasesURL = URL(string: "https://github.com/Wishing/WezMobile/releases") {
-                Link(destination: releasesURL) {
+    private var developerSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TerminalTheme.obsidianSectionHeader(L10n.tr("settings_developer_title"))
+            Text(SharedAppConfig.developer)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(TerminalTheme.inkPrimary)
+            Text(verbatim: SharedAppConfig.githubRepoURL)
+                .font(.caption.monospaced())
+                .foregroundStyle(TerminalTheme.inkMuted)
+            Text(L10n.tr("settings_developer_description"))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(TerminalTheme.inkPrimary)
+                .padding(.top, 2)
+            Text(L10n.tr("settings_developer_description"))
+                .font(.caption2)
+                .foregroundStyle(TerminalTheme.inkMuted)
+
+            if let repoURL = URL(string: SharedAppConfig.githubRepoURL) {
+                Link(destination: repoURL) {
                     HStack {
-                        Text(L10n.tr("settings.about.github_releases"))
-                            .foregroundStyle(TerminalTheme.cyan)
                         Spacer()
+                        Text(L10n.tr("settings_project_url"))
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(TerminalTheme.inkOnAccent)
                         Image(systemName: "arrow.up.right.square")
-                            .font(.caption)
-                            .foregroundStyle(TerminalTheme.cyan)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(TerminalTheme.inkOnAccent)
+                        Spacer()
                     }
+                    .padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(TerminalTheme.cyan))
                 }
+                .padding(.top, 4)
             }
-        } header: {
-            Text(L10n.tr("settings.section.about"))
         }
-        .listRowBackground(TerminalTheme.barSecondary)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .obsidianCard(background: TerminalTheme.surface, cornerRadius: 12, borderColor: TerminalTheme.border)
     }
 
     private func refreshKeyState() {

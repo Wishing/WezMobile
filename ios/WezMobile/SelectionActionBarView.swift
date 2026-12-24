@@ -10,42 +10,42 @@ struct SelectionActionBarView: View {
                 HStack(spacing: 4) {
                     switch controller.menuMode {
                     case .normal:
-                        actionButton(L10n.tr("selection.copy"), systemImage: "doc.on.doc") {
+                        actionButton(L10n.tr("selection_copy"), systemImage: "doc.on.doc") {
                             controller.copySmart()
                         }
-                        actionButton(L10n.tr("selection.raw"), systemImage: "text.alignleft") {
+                        actionButton(L10n.tr("selection_copy_raw"), systemImage: "text.alignleft") {
                             controller.copyRaw()
                         }
                         if controller.detectedLink != nil {
-                            actionButton(L10n.tr("selection.link"), systemImage: "link", tint: TerminalTheme.cyan) {
+                            actionButton(L10n.tr("selection_expand_link"), systemImage: "link", tint: TerminalTheme.cyan) {
                                 controller.openOrCopyLink()
                             }
                         }
-                        actionButton(L10n.tr("selection.select_all"), systemImage: "selection.pin.in.out") {
+                        actionButton(L10n.tr("selection_select_all"), systemImage: "selection.pin.in.out") {
                             controller.selectAll()
                         }
                         if UIPasteboard.general.hasStrings {
-                            actionButton(L10n.tr("selection.paste"), systemImage: "doc.on.clipboard") {
+                            actionButton(L10n.tr("selection_paste"), systemImage: "doc.on.clipboard") {
                                 controller.paste()
                             }
                         }
-                        actionButton(L10n.tr("selection.export"), systemImage: "square.and.arrow.up") {
+                        actionButton(L10n.tr("selection_save"), systemImage: "square.and.arrow.up") {
                             controller.beginViewportExport()
                         }
 
                     case .pasteOnly:
-                        actionButton(L10n.tr("selection.paste"), systemImage: "doc.on.clipboard") {
+                        actionButton(L10n.tr("selection_paste"), systemImage: "doc.on.clipboard") {
                             controller.paste()
                         }
 
                     case .inputBox:
-                        actionButton(L10n.tr("selection.copy"), systemImage: "doc.on.doc") {
+                        actionButton(L10n.tr("selection_copy"), systemImage: "doc.on.doc") {
                             controller.copySmart()
                         }
-                        actionButton(L10n.tr("selection.paste"), systemImage: "doc.on.clipboard") {
+                        actionButton(L10n.tr("selection_paste"), systemImage: "doc.on.clipboard") {
                             controller.paste()
                         }
-                        actionButton(L10n.tr("selection.select_all"), systemImage: "selection.pin.in.out") {
+                        actionButton(L10n.tr("selection_select_all"), systemImage: "selection.pin.in.out") {
                             controller.selectAll()
                         }
                     }

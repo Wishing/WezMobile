@@ -8,10 +8,10 @@ import android.content.Context
  * mean fewer rows and columns (zoom in), smaller cells mean more (zoom out).
  */
 internal object TerminalZoom {
-    const val MIN_PERCENT = 50
-    const val MAX_PERCENT = 200
-    const val STEP_PERCENT = 5
-    const val DEFAULT_PERCENT = 100
+    const val MIN_PERCENT = SharedAppConfig.ZOOM_MIN_PERCENT
+    const val MAX_PERCENT = SharedAppConfig.ZOOM_MAX_PERCENT
+    const val STEP_PERCENT = SharedAppConfig.ZOOM_STEP_PERCENT
+    const val DEFAULT_PERCENT = SharedAppConfig.ZOOM_DEFAULT_PERCENT
 
     private const val PREFERENCES_NAME = "display"
     private const val KEY_PERCENT = "terminal_zoom_percent"
@@ -45,9 +45,9 @@ internal object TerminalZoom {
      * by screen density and the zoom percentage.
      */
     fun cellSizePx(densityDpi: Int, percent: Int): FloatArray {
-        val densityScale = densityDpi.coerceAtLeast(120) / 160f
+        val densityScale = densityDpi.coerceAtLeast(SharedAppConfig.ZOOM_MIN_DENSITY_DPI) / SharedAppConfig.ZOOM_BASE_DENSITY_DPI
         val zoom = clamp(percent) / 100f
-        return floatArrayOf(11f * densityScale * zoom, 21f * densityScale * zoom)
+        return floatArrayOf(SharedAppConfig.ZOOM_BASE_CELL_WIDTH * densityScale * zoom, SharedAppConfig.ZOOM_BASE_CELL_HEIGHT * densityScale * zoom)
     }
 
     /** Whole cell grid that fits inside the given pixel area. */

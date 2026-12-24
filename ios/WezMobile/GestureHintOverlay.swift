@@ -24,29 +24,64 @@ struct GestureHintOverlay: View {
 
             VStack(spacing: 16) {
                 VStack(spacing: 4) {
-                    Text(L10n.tr("gesture.title"))
+                    Text(L10n.tr("gesture_guide_title"))
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(TerminalTheme.inkPrimary)
-                    Text(L10n.tr("gesture.subtitle"))
+                    Text(L10n.tr("gesture_hint_subtitle"))
                         .font(.system(size: 12))
                         .foregroundStyle(TerminalTheme.inkMuted)
                 }
 
                 HStack(spacing: 12) {
                     GestureHintTile(
-                        title: L10n.tr("gesture.one_finger.title"),
-                        subtitle: L10n.tr("gesture.one_finger.subtitle"),
+                        title: L10n.tr("gesture_guide_one_finger_title"),
+                        subtitle: L10n.tr("gesture_guide_one_finger_desc"),
                         fingerCount: 1
                     )
                     GestureHintTile(
-                        title: L10n.tr("gesture.two_finger.title"),
-                        subtitle: L10n.tr("gesture.two_finger.subtitle"),
+                        title: L10n.tr("gesture_guide_two_finger_title"),
+                        subtitle: L10n.tr("gesture_guide_two_finger_desc"),
                         fingerCount: 2
                     )
                 }
 
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.up.and.down")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(TerminalTheme.cyan)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(TerminalTheme.cyanTint)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(TerminalTheme.cyanDim, lineWidth: 1)
+                        )
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.tr("gesture_guide_ime_title"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(TerminalTheme.inkPrimary)
+                        Text(L10n.tr("gesture_guide_ime_desc"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(TerminalTheme.inkMuted)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(TerminalTheme.canvas)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(TerminalTheme.border, lineWidth: 1)
+                )
+
                 Button(action: dismiss) {
-                    Text(L10n.tr("gesture.got_it"))
+                    Text(L10n.tr("gesture_guide_dismiss"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(TerminalTheme.inkOnAccent)
                         .frame(maxWidth: .infinity)

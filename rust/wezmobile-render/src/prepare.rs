@@ -88,8 +88,154 @@ pub fn compute_ime_y_shift_px(
     }
     let cursor_row = terminal.cursor_row.min(terminal.rows.saturating_sub(1));
     let cursor_bottom = (cursor_row as f32 + 1.0) * cell_height;
-    let needed = (cursor_bottom + cell_height - visible_h).max(0.0);
-    needed.min(max_shift)
+    let raw_needed = (cursor_bottom + cell_height - visible_h).max(0.0);
+    let snapped_needed = if raw_needed > 0.0 && cell_height > 0.0 {
+        (raw_needed / cell_height).ceil() * cell_height
+    } else {
+        0.0
+    };
+    snapped_needed.min(max_shift)
+}
+
+#[cfg(target_os = "ios")]
+fn resolve_ios_cjk_font_paths() -> Vec<(String, i64)> {
+    use std::ffi::{CStr, CString};
+    use std::os::raw::{c_char, c_void};
+    use std::ptr;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CFRange {
+        location: isize,
+        length: isize,
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFStringCreateWithCString(
+            alloc: *const c_void,
+            c_str: *const c_char,
+            encoding: u32,
+        ) -> *const c_void;
+        fn CFStringGetLength(the_string: *const c_void) -> isize;
+        fn CFURLGetFileSystemRepresentation(
+            url: *const c_void,
+            resolve_against_base: u8,
+            buffer: *mut u8,
+            max_buf_len: isize,
+        ) -> u8;
+        fn CFRelease(cf: *const c_void);
+    }
+
+    #[link(name = "CoreText", kind = "framework")]
+    extern "C" {
+        static kCTFontURLAttribute: *const c_void;
+        fn CTFontCreateUIFontForLanguage(
+            ui_type: u32,
+            size: f64,
+            language: *const c_void,
+        ) -> *const c_void;
+        fn CTFontCreateForString(
+            current_font: *const c_void,
+            string: *const c_void,
+            range: CFRange,
+        ) -> *const c_void;
+        fn CTFontCreateWithName(
+            name: *const c_void,
+            size: f64,
+            matrix: *const c_void,
+        ) -> *const c_void;
+        fn CTFontCopyAttribute(font: *const c_void, attribute: *const c_void) -> *const c_void;
+    }
+
+    const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+    let mut out = Vec::new();
+
+    let push_font_url = |ct_font: *const c_void, out: &mut Vec<(String, i64)>| unsafe {
+        if ct_font.is_null() {
+            return;
+        }
+        let cf_url = CTFontCopyAttribute(ct_font, kCTFontURLAttribute);
+        if cf_url.is_null() {
+            return;
+        }
+        let mut buf = vec![0u8; 4096];
+        let ok = CFURLGetFileSystemRepresentation(cf_url, 1, buf.as_mut_ptr(), buf.len() as isize);
+        CFRelease(cf_url);
+        if ok != 0 {
+            if let Ok(c_path) = CStr::from_bytes_until_nul(&buf) {
+                if let Ok(path) = c_path.to_str() {
+                    if !path.is_empty() && !out.iter().any(|(p, _)| p == path) {
+                        out.push((path.to_string(), 0));
+                    }
+                }
+            }
+        }
+    };
+
+    // Ask CoreText's own system cascade which font actually renders Simplified Chinese.
+    if let Ok(c_sample) = CString::new("欢迎中文测试") {
+        unsafe {
+            let base = CTFontCreateUIFontForLanguage(0, 12.0, ptr::null());
+            let cf_sample =
+                CFStringCreateWithCString(ptr::null(), c_sample.as_ptr(), K_CF_STRING_ENCODING_UTF8);
+            if !base.is_null() && !cf_sample.is_null() {
+                let len = CFStringGetLength(cf_sample);
+                let range = CFRange {
+                    location: 0,
+                    length: len,
+                };
+                let matched = CTFontCreateForString(base, cf_sample, range);
+                push_font_url(matched, &mut out);
+                if !matched.is_null() {
+                    CFRelease(matched);
+                }
+            }
+            if !cf_sample.is_null() {
+                CFRelease(cf_sample);
+            }
+            if !base.is_null() {
+                CFRelease(base);
+            }
+        }
+    }
+
+    for font_name in [
+        "PingFangSC-Regular",
+        ".PingFangSC-Regular",
+        "STHeitiSC-Light",
+        "HiraginoSansGB-W3",
+        "HiraginoSans-W3",
+    ] {
+        let Ok(c_name) = CString::new(font_name) else {
+            continue;
+        };
+        unsafe {
+            let cf_name =
+                CFStringCreateWithCString(ptr::null(), c_name.as_ptr(), K_CF_STRING_ENCODING_UTF8);
+            if cf_name.is_null() {
+                continue;
+            }
+            let ct_font = CTFontCreateWithName(cf_name, 12.0, ptr::null());
+            CFRelease(cf_name);
+            if ct_font.is_null() {
+                continue;
+            }
+            push_font_url(ct_font, &mut out);
+            CFRelease(ct_font);
+        }
+    }
+
+    for static_path in [
+        "/System/Library/Fonts/LanguageSupport/PingFang.ttc",
+        "/System/Library/Fonts/Core/HiraginoKakuGothic.ttc",
+        "/System/Library/Fonts/Core/CJKSymbolsFallback.ttc",
+    ] {
+        if !out.iter().any(|(p, _)| p == static_path) {
+            out.push((static_path.to_string(), 0));
+        }
+    }
+    out
 }
 
 pub fn build_font_set(density_dpi: u32, zoom_percent: u32) -> Result<FontSet> {
@@ -103,26 +249,89 @@ pub fn build_font_set(density_dpi: u32, zoom_percent: u32) -> Result<FontSet> {
 
     let pixel_height = font_pixel_height(density_dpi, zoom_percent);
     let mut fonts = FontSet::bundled(pixel_height)?;
-    for (path, face_index) in [
-        ("/system/fonts/NotoSansCJK-Regular.ttc", 2),
-        ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 2),
-        #[cfg(target_os = "ios")]
-        ("/System/Library/Fonts/LanguageSupport/PingFang.ttc", 0),
-    ] {
-        if !Path::new(path).exists() {
+    let mut candidates: Vec<(String, i64)> = vec![
+        ("/system/fonts/NotoSansCJK-Regular.ttc".to_string(), 2),
+        ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc".to_string(), 2),
+    ];
+    #[cfg(target_os = "ios")]
+    candidates.extend(resolve_ios_cjk_font_paths());
+
+    let mut loaded_cjk = false;
+    let mut fallback_candidate: Option<(String, i64)> = None;
+
+    for (path, face_index) in candidates {
+        if !Path::new(&path).exists() {
             continue;
         }
-        match fonts.add_path("Noto Sans CJK SC", path, face_index) {
+        let label = if cfg!(target_os = "ios") {
+            "PingFang SC"
+        } else {
+            "Noto Sans CJK SC"
+        };
+        #[cfg(target_os = "ios")]
+        {
+            let mut matched_idx = None;
+            if face_index == 0 {
+                for idx in 0..8i64 {
+                    match wezmobile_font::FontFace::from_path(label, &path, idx, pixel_height) {
+                        Ok(face) if face.supports_text("欢迎") => {
+                            matched_idx = Some(idx);
+                            break;
+                        }
+                        Ok(_) => {
+                            if fallback_candidate.is_none() {
+                                fallback_candidate = Some((path.clone(), idx));
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+            } else {
+                matched_idx = Some(face_index);
+            }
+            if let Some(idx) = matched_idx {
+                match fonts.add_path(label, &path, idx) {
+                    Ok(index) => {
+                        log::info!(
+                            "loaded verified iOS SC CJK fallback index={} path={} face={}",
+                            index,
+                            path,
+                            idx,
+                        );
+                        loaded_cjk = true;
+                        break;
+                    }
+                    Err(error) => log::warn!("failed to load CJK fallback {}: {:#}", path, error),
+                }
+            }
+            continue;
+        }
+        #[cfg(not(target_os = "ios"))]
+        match fonts.add_path(label, &path, face_index) {
             Ok(index) => {
                 log::info!(
-                    "loaded Android CJK fallback index={} path={} face={}",
+                    "loaded CJK fallback index={} label={} path={} face={}",
                     index,
+                    label,
                     path,
                     face_index,
                 );
+                loaded_cjk = true;
                 break;
             }
             Err(error) => log::warn!("failed to load CJK fallback {}: {:#}", path, error),
+        }
+    }
+    if !loaded_cjk {
+        if let Some((path, idx)) = fallback_candidate {
+            if let Ok(index) = fonts.add_path("CJK Fallback", &path, idx) {
+                log::warn!(
+                    "loaded best-effort CJK fallback index={} path={} face={}",
+                    index,
+                    path,
+                    idx,
+                );
+            }
         }
     }
     for (index, face) in fonts.faces().iter().enumerate() {
@@ -220,7 +429,7 @@ pub fn prepare_terminal(
         if placement.width == 0 || placement.height == 0 {
             continue;
         }
-        let metrics = fonts.faces()[run.font_index].line_metrics()?;
+        let metrics = fonts.line_metrics(run.font_index)?;
         let run_advance = run.glyphs.iter().map(|glyph| glyph.x_advance).sum::<f32>();
         let span_width = width_in_cells as f32 * cell_width;
         let pen_x = (span_width - run_advance) * 0.5;

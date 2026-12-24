@@ -28,7 +28,7 @@ struct PasteKeySheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.tr("keys.name_label"))
+                    Text(L10n.tr("ssh_key_name_hint"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(TerminalTheme.inkMuted)
                     TextField("id_ed25519", text: $keyName)
@@ -41,7 +41,7 @@ struct PasteKeySheet: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.tr("keys.content_label"))
+                    Text(L10n.tr("ssh_key_content_label"))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(TerminalTheme.inkMuted)
                     TextEditor(text: $keyContent)
@@ -63,15 +63,15 @@ struct PasteKeySheet: View {
             }
             .padding(16)
             .background(TerminalTheme.canvas)
-            .navigationTitle(initialName.isEmpty ? L10n.tr("keys.paste_title") : L10n.tr("keys.edit_title"))
+            .navigationTitle(initialName.isEmpty ? L10n.tr("ssh_key_paste_title") : L10n.tr("ssh_key_edit_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.tr("common.cancel")) { dismiss() }
+                    Button(L10n.tr("selection_cancel")) { dismiss() }
                         .foregroundStyle(TerminalTheme.inkMuted)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.tr("common.save")) {
+                    Button(L10n.tr("selection_save")) {
                         save()
                     }
                     .fontWeight(.semibold)
@@ -86,11 +86,11 @@ struct PasteKeySheet: View {
         let trimmedName = keyName.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedContent = keyContent.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else {
-            errorText = L10n.tr("keys.error_name_required")
+            errorText = L10n.tr("ssh_key_name_required")
             return
         }
         guard !trimmedContent.isEmpty else {
-            errorText = L10n.tr("keys.error_content_required")
+            errorText = L10n.tr("ssh_key_content_required")
             return
         }
         do {

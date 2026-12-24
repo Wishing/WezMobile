@@ -1,0 +1,19 @@
+{
+  "name": "WezMobile",
+  "developer": "Wishing",
+  "bundleId": "com.wishing.wezmobile",
+  "version": "0.5.0",
+  "build": 500,
+  "githubRepo": "Wishing/WezMobile",
+  "releasesPerPage": 10,
+  "terminalZoom": {
+    "minPercent": 50,
+    "maxPercent": 200,
+    "stepPercent": 5,
+    "defaultPercent": 100,
+    "baseCellWidth": 11,
+    "baseCellHeight": 21,
+    "minDensityDpi": 120,
+    "baseDensityDpi": 160
+  }
+}

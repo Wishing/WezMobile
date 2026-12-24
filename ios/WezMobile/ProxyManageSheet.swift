@@ -17,9 +17,9 @@ struct ProxyManageSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section(L10n.tr("proxy.saved_section")) {
+                Section(L10n.tr("proxy_manage_title")) {
                     if proxyStore.proxies.isEmpty {
-                        Text(L10n.tr("proxy.empty"))
+                        Text(L10n.tr("proxy_empty_list"))
                             .font(.subheadline)
                             .foregroundStyle(TerminalTheme.inkMuted)
                     } else {
@@ -34,7 +34,7 @@ struct ProxyManageSheet: View {
                                         .foregroundStyle(TerminalTheme.inkMuted)
                                 }
                                 Spacer()
-                                Button(L10n.tr("proxy.edit")) {
+                                Button(L10n.tr("proxy_edit_action")) {
                                     loadIntoEditor(proxy)
                                 }
                                 .font(.caption.weight(.semibold))
@@ -49,32 +49,32 @@ struct ProxyManageSheet: View {
                                         resetEditor()
                                     }
                                 } label: {
-                                    Label(L10n.tr("common.delete"), systemImage: "trash")
+                                    Label(L10n.tr("ssh_key_delete_action"), systemImage: "trash")
                                 }
                             }
                         }
                     }
                 }
 
-                Section(editingProxy == nil ? L10n.tr("proxy.new_section") : L10n.tr("proxy.edit_section")) {
-                    TextField(L10n.tr("proxy.name_placeholder"), text: $name)
+                Section(editingProxy == nil ? L10n.tr("proxy_new_title") : L10n.tr("proxy_edit_title")) {
+                    TextField(L10n.tr("proxy_name_label"), text: $name)
                         .autocorrectionDisabled()
-                    Picker(L10n.tr("proxy.protocol"), selection: $kind) {
+                    Picker(L10n.tr("proxy_protocol_label"), selection: $kind) {
                         ForEach(ProxyKind.allCases) { item in
                             Text(item.displayName).tag(item)
                         }
                     }
-                    TextField(L10n.tr("proxy.host_placeholder"), text: $host)
+                    TextField(L10n.tr("proxy_host_label"), text: $host)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .font(.system(.body, design: .monospaced))
-                    TextField(L10n.tr("proxy.port_placeholder"), text: $portText)
+                    TextField(L10n.tr("proxy_port_label"), text: $portText)
                         .keyboardType(.numberPad)
                         .font(.system(.body, design: .monospaced))
-                    TextField(L10n.tr("proxy.username_placeholder"), text: $username)
+                    TextField(L10n.tr("proxy_username_label"), text: $username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    SecureField(L10n.tr("proxy.password_placeholder"), text: $password)
+                    SecureField(L10n.tr("proxy_password_label"), text: $password)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
 
@@ -85,7 +85,7 @@ struct ProxyManageSheet: View {
                     }
 
                     HStack {
-                        Button(editingProxy == nil ? L10n.tr("proxy.add") : L10n.tr("proxy.save")) {
+                        Button(editingProxy == nil ? L10n.tr("proxy_add_action") : L10n.tr("selection_save")) {
                             saveProxy()
                         }
                         .fontWeight(.semibold)
@@ -93,7 +93,7 @@ struct ProxyManageSheet: View {
 
                         if editingProxy != nil {
                             Spacer()
-                            Button(L10n.tr("proxy.cancel_edit")) {
+                            Button(L10n.tr("selection_cancel")) {
                                 resetEditor()
                             }
                             .foregroundStyle(TerminalTheme.inkMuted)
@@ -103,11 +103,11 @@ struct ProxyManageSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(TerminalTheme.canvas)
-            .navigationTitle(L10n.tr("proxy.title"))
+            .navigationTitle(L10n.tr("proxy_manage_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.tr("common.done")) { dismiss() }
+                    Button(L10n.tr("selection_save")) { dismiss() }
                         .foregroundStyle(TerminalTheme.cyan)
                 }
             }

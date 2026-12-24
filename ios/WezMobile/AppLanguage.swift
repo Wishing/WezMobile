@@ -11,7 +11,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     @MainActor var displayName: String {
         switch self {
         case .system:
-            return L10n.tr("settings.language.system")
+            return L10n.tr("settings_language_system")
         case .english:
             return "English"
         case .chineseSimplified:

@@ -324,9 +324,11 @@ final class TerminalMetalView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
 final class KeyboardInsetObserver {
     private var observers: [NSObjectProtocol] = []
     private weak var hostView: UIView?
+    var onVisibilityChanged: ((Bool) -> Void)?
 
-    init(hostView: UIView) {
+    init(hostView: UIView, onVisibilityChanged: ((Bool) -> Void)? = nil) {
         self.hostView = hostView
+        self.onVisibilityChanged = onVisibilityChanged
         let center = NotificationCenter.default
         let changeObs = center.addObserver(
             forName: UIResponder.keyboardWillChangeFrameNotification,
@@ -339,8 +341,9 @@ final class KeyboardInsetObserver {
             forName: UIResponder.keyboardWillHideNotification,
             object: nil,
             queue: .main
-        ) { _ in
+        ) { [weak self] _ in
             RustBridge.setImeOverlayInset(0)
+            self?.onVisibilityChanged?(false)
         }
         observers = [changeObs, hideObs]
     }
@@ -359,10 +362,16 @@ final class KeyboardInsetObserver {
         }
         let endFrameScreen = endFrameValue.cgRectValue
         let endFrameInView = hostView.convert(endFrameScreen, from: nil)
-        let overlapPt = max(0, hostView.bounds.maxY - endFrameInView.minY)
-        let scale = hostView.window?.screen.scale ?? hostView.traitCollection.displayScale
-        let insetPx = Int32((overlapPt * max(scale, 1.0)).rounded())
-        RustBridge.setImeOverlayInset(insetPx)
+        let rawOverlapPt = max(0, hostView.bounds.maxY - endFrameInView.minY)
+        let scale = max(hostView.window?.screen.scale ?? hostView.traitCollection.displayScale, 1.0)
+        if rawOverlapPt > 1.0 {
+            let insetPx = Int32(((rawOverlapPt + SharedThemeTokens.extraKeysHeightDp) * scale).rounded())
+            RustBridge.setImeOverlayInset(insetPx)
+            onVisibilityChanged?(true)
+        } else {
+            RustBridge.setImeOverlayInset(0)
+            onVisibilityChanged?(false)
+        }
     }
 }
 
@@ -373,6 +382,8 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
     var onFrameTick: (() -> Void)?
     var onZoomChanged: ((Int) -> Void)?
     var onHistoryOffsetChanged: ((Int32) -> Void)?
+    var onKeyboardVisibilityChanged: ((Bool) -> Void)?
+    var onShowKeyboardReady: ((@escaping () -> Void) -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -424,13 +435,13 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
         container.addSubview(overlay)
 
         NSLayoutConstraint.activate([
-            metalView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            metalView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            metalView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: SharedThemeTokens.terminalHorizontalPaddingDp),
+            metalView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -SharedThemeTokens.terminalHorizontalPaddingDp),
             metalView.topAnchor.constraint(equalTo: container.topAnchor),
             metalView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
 
-            overlay.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            overlay.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            overlay.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: SharedThemeTokens.terminalHorizontalPaddingDp),
+            overlay.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -SharedThemeTokens.terminalHorizontalPaddingDp),
             overlay.topAnchor.constraint(equalTo: container.topAnchor),
             overlay.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
@@ -440,8 +451,14 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
         }
 
         context.coordinator.metalView = metalView
+        onShowKeyboardReady? { [weak metalView] in
+            metalView?.becomeFirstResponder()
+        }
         context.coordinator.overlayView = overlay
-        context.coordinator.keyboardObserver = KeyboardInsetObserver(hostView: container)
+        context.coordinator.keyboardObserver = KeyboardInsetObserver(
+            hostView: container,
+            onVisibilityChanged: onKeyboardVisibilityChanged
+        )
         context.coordinator.startDisplayLink()
 
         return container

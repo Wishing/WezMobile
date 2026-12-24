@@ -26,11 +26,11 @@ struct TerminalGridPreviewView: View {
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(L10n.tr("settings.grid_preview"))
+                Text(L10n.tr("settings_zoom_preview"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(TerminalTheme.inkMuted)
                 Spacer()
-                Text(L10n.tr("settings.grid_dimensions", grid.cols, grid.rows))
+                Text(L10n.tr("settings_zoom_grid", grid.cols, grid.rows))
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
                     .foregroundStyle(TerminalTheme.cyan)
             }

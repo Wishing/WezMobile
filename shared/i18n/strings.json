@@ -1,0 +1,1125 @@
+{
+  "app_name": {
+    "en": "WezMobile",
+    "translatable": false
+  },
+  "renderer_failed": {
+    "en": "Native renderer failed · {s1}",
+    "zh-CN": "原生渲染器失败 · {s1}"
+  },
+  "terminal_surface_description": {
+    "en": "WezMobile terminal surface",
+    "zh-CN": "WezMobile 终端界面"
+  },
+  "history_live_button": {
+    "en": "↓ Bottom",
+    "zh-CN": "↓ 底部"
+  },
+  "history_live_description": {
+    "en": "Return to bottom of terminal",
+    "zh-CN": "返回终端底部"
+  },
+  "history_offset": {
+    "en": "History · {d1} lines above bottom",
+    "zh-CN": "历史记录 · 位于底部上方 {d1} 行"
+  },
+  "history_live_bottom": {
+    "en": "Returned to bottom",
+    "zh-CN": "已返回终端底部"
+  },
+  "selection_copy": {
+    "en": "Copy",
+    "zh-CN": "复制"
+  },
+  "selection_copy_raw": {
+    "en": "Raw",
+    "zh-CN": "原样"
+  },
+  "selection_expand_link": {
+    "en": "Link",
+    "zh-CN": "链接"
+  },
+  "selection_link_selected": {
+    "en": "Selected full link/path.",
+    "zh-CN": "已选中整条链接/路径。"
+  },
+  "selection_paste": {
+    "en": "Paste",
+    "zh-CN": "粘贴"
+  },
+  "selection_select_all": {
+    "en": "All",
+    "zh-CN": "全选当前屏"
+  },
+  "selection_cancel": {
+    "en": "Cancel",
+    "zh-CN": "取消"
+  },
+  "selection_save": {
+    "en": "Save",
+    "zh-CN": "保存"
+  },
+  "selection_saved": {
+    "en": "Saved to Downloads/{s1}",
+    "zh-CN": "已保存到 Downloads/{s1}"
+  },
+  "selection_save_pending": {
+    "en": "Exporting viewport…",
+    "zh-CN": "正在导出视口…"
+  },
+  "selection_save_permission": {
+    "en": "Storage permission is required to save to the Download folder",
+    "zh-CN": "需要存储权限才能保存到 Download 文件夹"
+  },
+  "selection_save_unavailable": {
+    "en": "Export is unavailable",
+    "zh-CN": "导出功能不可用"
+  },
+  "selection_save_failed": {
+    "en": "Save failed: {s1}",
+    "zh-CN": "保存失败：{s1}"
+  },
+  "selection_mode_active": {
+    "en": "Selection mode · drag to extend the selection",
+    "zh-CN": "选择模式 · 拖动可扩展选区"
+  },
+  "selection_empty": {
+    "en": "The selection has no text to copy",
+    "zh-CN": "当前选区没有可复制文本"
+  },
+  "selection_clipboard_label": {
+    "en": "WezMobile terminal text",
+    "zh-CN": "WezMobile 终端文本"
+  },
+  "selection_clipboard_empty": {
+    "en": "The clipboard has no text to paste",
+    "zh-CN": "剪贴板中没有可粘贴文本"
+  },
+  "selection_copied": {
+    "en": "Copied {d1} characters",
+    "zh-CN": "已复制 {d1} 个字符"
+  },
+  "selection_pasted": {
+    "en": "Pasted {d1} characters into the terminal",
+    "zh-CN": "已粘贴 {d1} 个字符到终端"
+  },
+  "selection_paste_failed": {
+    "en": "Paste failed: {s1}",
+    "zh-CN": "粘贴失败：{s1}"
+  },
+  "keyboard_panel_description": {
+    "en": "Fixed bottom terminal keyboard",
+    "zh-CN": "固定在底部的终端键盘"
+  },
+  "keyboard_send_failed": {
+    "en": "Could not send input: {s1}",
+    "zh-CN": "输入发送失败：{s1}"
+  },
+  "ssh_disconnect": {
+    "en": "Disconnect",
+    "zh-CN": "断开"
+  },
+  "ssh_host": {
+    "en": "Host or IP address",
+    "zh-CN": "主机名或 IP 地址"
+  },
+  "ssh_user": {
+    "en": "Username",
+    "zh-CN": "用户名"
+  },
+  "ssh_port": {
+    "en": "Port",
+    "zh-CN": "端口"
+  },
+  "ssh_invalid_port": {
+    "en": "Enter a port from 1 to 65535",
+    "zh-CN": "请输入 1 到 65535 之间的端口"
+  },
+  "ssh_start_failed": {
+    "en": "SSH start failed: {s1}",
+    "zh-CN": "SSH 启动失败：{s1}"
+  },
+  "ssh_connecting": {
+    "en": "Connecting to {s1}@{s2}:{d3}…",
+    "zh-CN": "正在连接 {s1}@{s2}:{d3}…"
+  },
+  "ssh_disconnect_title": {
+    "en": "Disconnect SSH?",
+    "zh-CN": "断开 SSH？"
+  },
+  "ssh_disconnect_message": {
+    "en": "Disconnect the current SSH session?",
+    "zh-CN": "断开当前 SSH 连接？"
+  },
+  "ssh_disconnect_failed": {
+    "en": "Disconnect failed: {s1}",
+    "zh-CN": "断开失败：{s1}"
+  },
+  "ssh_event_invalid": {
+    "en": "Invalid SSH event: {s1}",
+    "zh-CN": "无效的 SSH 事件：{s1}"
+  },
+  "ssh_host_key_changed": {
+    "en": "Host-key verification failed for {s1}. Received fingerprint: {s2}",
+    "zh-CN": "{s1} 的主机密钥验证失败。收到的指纹：{s2}"
+  },
+  "ssh_opening_pty": {
+    "en": "SSH · starting shell…",
+    "zh-CN": "SSH · 正在启动终端…"
+  },
+  "ssh_pty_ready": {
+    "en": "SSH connected",
+    "zh-CN": "SSH 已连接"
+  },
+  "ssh_connected_host": {
+    "en": "SSH · {s1}",
+    "zh-CN": "SSH · {s1}"
+  },
+  "ssh_pty_exited": {
+    "en": "Remote shell exited (code {s1})",
+    "zh-CN": "远程 Shell 已退出（代码 {s1}）"
+  },
+  "ssh_unknown_error": {
+    "en": "Unknown SSH error",
+    "zh-CN": "未知 SSH 错误"
+  },
+  "ssh_host_verification_title": {
+    "en": "Verify SSH host key",
+    "zh-CN": "验证 SSH 主机密钥"
+  },
+  "ssh_reject_host": {
+    "en": "Reject",
+    "zh-CN": "拒绝"
+  },
+  "ssh_trust_host": {
+    "en": "Trust and save",
+    "zh-CN": "信任并保存"
+  },
+  "ssh_host_trusted": {
+    "en": "Host key accepted; authenticating…",
+    "zh-CN": "已接受主机密钥，正在认证…"
+  },
+  "ssh_host_rejected": {
+    "en": "Host key rejected",
+    "zh-CN": "已拒绝主机密钥"
+  },
+  "ssh_authentication_answer": {
+    "en": "Authentication response",
+    "zh-CN": "认证响应"
+  },
+  "ssh_authentication_title": {
+    "en": "SSH authentication",
+    "zh-CN": "SSH 认证"
+  },
+  "ssh_authentication_title_user": {
+    "en": "SSH authentication · {s1}",
+    "zh-CN": "SSH 认证 · {s1}"
+  },
+  "ssh_submit": {
+    "en": "Submit",
+    "zh-CN": "提交"
+  },
+  "ssh_authentication_failed": {
+    "en": "Authentication response failed: {s1}",
+    "zh-CN": "提交认证响应失败：{s1}"
+  },
+  "ssh_authentication_sent": {
+    "en": "Authentication response sent…",
+    "zh-CN": "认证响应已发送…"
+  },
+  "ssh_failed": {
+    "en": "SSH failed: {s1}",
+    "zh-CN": "SSH 失败：{s1}"
+  },
+  "ssh_error_title": {
+    "en": "SSH error",
+    "zh-CN": "SSH 错误"
+  },
+  "mux_connection_title": {
+    "en": "Connect to Host",
+    "zh-CN": "连接到主机"
+  },
+  "mux_remote_wezterm_path": {
+    "en": "Remote WezTerm path",
+    "zh-CN": "远程 WezTerm 路径"
+  },
+  "mux_remote_wezterm_help_desc": {
+    "en": "Remote WezTerm path help",
+    "zh-CN": "查看远程 WezTerm 路径说明"
+  },
+  "mux_remote_wezterm_help_title": {
+    "en": "Remote WezTerm Path Guide",
+    "zh-CN": "远程 WezTerm 路径说明"
+  },
+  "mux_remote_wezterm_help_body": {
+    "en": "Enter any command or path reachable over SSH — it does NOT have to be an absolute path:\n\n• In system PATH (Recommended)\n  Just use: wezterm\n  (Works on Windows, Linux, and macOS)\n\n• Windows path\n  Use single backslashes (\\), no double \\\\ and no quotes:\n  C:\\Program Files\\WezTerm\\wezterm.exe\n  (If Windows sshd uses pwsh and the path has spaces, add it to PATH or use C:\\Progra~1\\WezTerm\\wezterm.exe)\n\n• Linux / macOS path\n  If not in PATH, use the full path such as /usr/bin/wezterm (do not use ~).",
+    "zh-CN": "填写远端 SSH 能访问到的 wezterm 命令或路径，不需要一定是绝对路径：\n\n• 已加入系统 PATH（最推荐）\n  直接填：wezterm\n  （Windows / Linux / macOS 通用）\n\n• Windows 路径\n  直接写单个反斜杠 \\，不要双写 \\\\，也不要自己加引号：\n  C:\\Program Files\\WezTerm\\wezterm.exe\n  （若远端默认 Shell 为 pwsh 且路径含空格，建议加入 PATH 或改填 C:\\Progra~1\\WezTerm\\wezterm.exe）\n\n• Linux / macOS 路径\n  未加入 PATH 时填完整路径，如 /usr/bin/wezterm（不要使用 ~）。"
+  },
+  "mux_remote_wezterm_use_default": {
+    "en": "Use \"wezterm\"",
+    "zh-CN": "填入 wezterm"
+  },
+  "mux_profile_save": {
+    "en": "Save",
+    "zh-CN": "保存"
+  },
+  "mux_profile_saved": {
+    "en": "Saved profile {s1}",
+    "zh-CN": "已保存配置 {s1}"
+  },
+  "mux_profile_required": {
+    "en": "Required",
+    "zh-CN": "必填"
+  },
+  "mux_start_failed": {
+    "en": "SSHMUX start failed: {s1}",
+    "zh-CN": "SSHMUX 启动失败：{s1}"
+  },
+  "mux_connecting": {
+    "en": "Connecting MUX to {s1}@{s2}:{d3}…",
+    "zh-CN": "正在连接 {s1}@{s2}:{d3}…"
+  },
+  "mux_negotiating": {
+    "en": "MUX · authenticating…",
+    "zh-CN": "MUX · 正在认证并握手…"
+  },
+  "mux_attached": {
+    "en": "MUX connected · {d1} tabs",
+    "zh-CN": "MUX 已连接 · {d1} 个标签页"
+  },
+  "mux_event_invalid": {
+    "en": "Invalid SSHMUX event: {s1}",
+    "zh-CN": "无效的 SSHMUX 事件：{s1}"
+  },
+  "mux_previous_tab": {
+    "en": "Previous remote tab",
+    "zh-CN": "上一个远程标签页"
+  },
+  "mux_next_tab": {
+    "en": "Next remote tab",
+    "zh-CN": "下一个远程标签页"
+  },
+  "mux_new_tab": {
+    "en": "Create remote tab",
+    "zh-CN": "新建远程标签页"
+  },
+  "mux_close_tab": {
+    "en": "Close tab",
+    "zh-CN": "关闭标签页"
+  },
+  "mux_detach": {
+    "en": "Detach",
+    "zh-CN": "分离"
+  },
+  "mux_detach_description": {
+    "en": "Safely detach and preserve remote tabs",
+    "zh-CN": "安全分离并保留远程标签页"
+  },
+  "mux_no_tabs_status": {
+    "en": "SSHMUX attached · no remote tabs",
+    "zh-CN": "SSHMUX 已附加 · 没有远程标签页"
+  },
+  "mux_untitled_tab": {
+    "en": "untitled",
+    "zh-CN": "未命名"
+  },
+  "mux_active_tab": {
+    "en": "SSHMUX · tab {d1}/{d2} · {s3}",
+    "zh-CN": "SSHMUX · 标签页 {d1}/{d2} · {s3}"
+  },
+  "mux_switching_tab": {
+    "en": "Switching remote tab…",
+    "zh-CN": "正在切换远程标签页…"
+  },
+  "mux_creating_tab": {
+    "en": "Creating persistent remote tab…",
+    "zh-CN": "正在新建持久化远程标签页…"
+  },
+  "mux_closing_tab": {
+    "en": "Terminating active remote tab…",
+    "zh-CN": "正在终止当前远程标签页…"
+  },
+  "mux_command_failed": {
+    "en": "SSHMUX command failed: {s1}",
+    "zh-CN": "SSHMUX 命令失败：{s1}"
+  },
+  "mux_close_tab_title": {
+    "en": "Terminate remote tab?",
+    "zh-CN": "终止远程标签页？"
+  },
+  "mux_close_tab_message": {
+    "en": "This will terminate every pane and process in this remote tab (unlike Detach, it cannot be resumed).",
+    "zh-CN": "将直接终止远端该标签页中的所有进程（与「分离」不同，无法恢复）。"
+  },
+  "mux_detach_title": {
+    "en": "Detach session?",
+    "zh-CN": "分离会话？"
+  },
+  "mux_detach_message": {
+    "en": "Only this phone client will disconnect. Remote tabs and running processes stay alive for your next reconnect.",
+    "zh-CN": "仅断开当前手机端连接，远端标签页和运行中的进程会继续保留，随时可重连恢复。"
+  },
+  "mux_detaching": {
+    "en": "Detaching; remote tabs will stay alive…",
+    "zh-CN": "正在分离，远端会话保持运行…"
+  },
+  "mux_detached": {
+    "en": "MUX detached · tabs kept",
+    "zh-CN": "MUX 已分离 · 远端会话已保留"
+  },
+  "mux_detach_failed": {
+    "en": "SSHMUX detach reported an error: {s1}",
+    "zh-CN": "SSHMUX 分离返回错误：{s1}"
+  },
+  "mux_failed": {
+    "en": "SSHMUX failed: {s1}",
+    "zh-CN": "SSHMUX 失败：{s1}"
+  },
+  "mux_error_title": {
+    "en": "SSHMUX error",
+    "zh-CN": "SSHMUX 错误"
+  },
+  "mux_reconnecting": {
+    "en": "Reconnecting to {s1}@{s2}:{d3}…",
+    "zh-CN": "正在自动重连 {s1}@{s2}:{d3}…"
+  },
+  "mux_reconnect_scheduled": {
+    "en": "Connection lost: {s1}; retrying in {d2} seconds",
+    "zh-CN": "连接中断：{s1}；{d2} 秒后重试"
+  },
+  "mux_reconnect_after_error": {
+    "en": "Connection lost, preparing to reconnect: {s1}",
+    "zh-CN": "连接中断，准备自动重连：{s1}"
+  },
+  "mux_reconnect_cleaning_up": {
+    "en": "Cleaning up stale session; remote tabs remain active…",
+    "zh-CN": "正在清理旧连接，远端会话保持运行…"
+  },
+  "mux_reconnect_missing_endpoint": {
+    "en": "Auto-reconnect unavailable: saved connection info is incomplete",
+    "zh-CN": "无法自动重连：保存的连接信息不完整"
+  },
+  "mux_reconnect_cancelled": {
+    "en": "Auto-reconnect stopped",
+    "zh-CN": "已停止自动重连"
+  },
+  "mux_reconnect_network_changed": {
+    "en": "Network changed, reconnecting…",
+    "zh-CN": "网络已切换，正在快速重连…"
+  },
+  "mux_stop_reconnect": {
+    "en": "Stop retry",
+    "zh-CN": "停止重连"
+  },
+  "mux_connection_lost": {
+    "en": "Remote connection lost",
+    "zh-CN": "远程连接已断开"
+  },
+  "settings_button": {
+    "en": "⚙",
+    "translatable": false
+  },
+  "settings_button_description": {
+    "en": "Open settings",
+    "zh-CN": "打开设置"
+  },
+  "settings_back": {
+    "en": "←",
+    "translatable": false
+  },
+  "settings_back_description": {
+    "en": "Return to terminal",
+    "zh-CN": "返回终端"
+  },
+  "settings_title": {
+    "en": "Settings",
+    "zh-CN": "设置"
+  },
+  "settings_language_title": {
+    "en": "App language",
+    "zh-CN": "应用语言"
+  },
+  "settings_language_summary": {
+    "en": "Choose the language used by the terminal client interface.",
+    "zh-CN": "选择终端客户端界面使用的语言。"
+  },
+  "settings_language_system": {
+    "en": "Follow system",
+    "zh-CN": "跟随系统"
+  },
+  "settings_language_english": {
+    "en": "English",
+    "zh-CN": "English"
+  },
+  "settings_language_simplified_chinese": {
+    "en": "简体中文",
+    "zh-CN": "简体中文"
+  },
+  "settings_developer_title": {
+    "en": "Developer",
+    "zh-CN": "开发者信息"
+  },
+  "settings_terminal_zoom_title": {
+    "en": "Terminal zoom",
+    "zh-CN": "终端缩放"
+  },
+  "settings_terminal_zoom_summary": {
+    "en": "Drag the slider to change the terminal cell size. The preview outlines every character cell; rows and columns update when you return to the terminal.",
+    "zh-CN": "拖动滑条调整终端单元格大小。预览用白线勾勒每个字符单元格；返回终端后行数和列数随之变化。"
+  },
+  "settings_terminal_zoom_grid": {
+    "en": "{d1} cols × {d2} rows · {d3}%",
+    "zh-CN": "列 {d1} × 行 {d2} · {d3}%"
+  },
+  "settings_developer_name": {
+    "en": "Wishing",
+    "translatable": false
+  },
+  "settings_developer_url": {
+    "en": "https://github.com/Wishing",
+    "translatable": false
+  },
+  "settings_developer_description": {
+    "en": "Mobile AI Coding, Uncompromised. Native WezTerm SSHMUX client built for running Claude Code, Antigravity CLI, Codex, and OpenCode remotely on Windows — zero ConPTY glitches, zero dropped sessions.",
+    "zh-CN": "AI 时代的移动终端，不妥协。专为手机远程运行 Windows 版 Claude Code、Antigravity CLI、Codex 与 OpenCode 打造的原生 WezTerm SSHMUX 客户端 —— 告别 ConPTY 花屏，告别锁屏断连。"
+  },
+  "settings_version": {
+    "en": "Version {s1}",
+    "zh-CN": "版本 {s1}"
+  },
+  "settings_open_source": {
+    "en": "View source on GitHub",
+    "zh-CN": "在 GitHub 查看源码"
+  },
+  "settings_project_url": {
+    "en": "https://github.com/Wishing/WezMobile",
+    "translatable": false
+  },
+  "ssh_key_none_password": {
+    "en": "No key (password)",
+    "zh-CN": "不使用密钥（密码认证）"
+  },
+  "ssh_key_field_label": {
+    "en": "SSH Private Key",
+    "zh-CN": "SSH 私钥"
+  },
+  "ssh_key_import_file": {
+    "en": "Import Key",
+    "zh-CN": "导入私钥"
+  },
+  "ssh_key_paste": {
+    "en": "Paste Key",
+    "zh-CN": "粘贴私钥"
+  },
+  "ssh_key_paste_title": {
+    "en": "Paste SSH private key",
+    "zh-CN": "粘贴 SSH 私钥"
+  },
+  "ssh_key_edit_title": {
+    "en": "Edit SSH private key",
+    "zh-CN": "编辑 SSH 私钥"
+  },
+  "ssh_key_edit_action": {
+    "en": "Edit",
+    "zh-CN": "编辑"
+  },
+  "ssh_key_save_action": {
+    "en": "Save",
+    "zh-CN": "保存"
+  },
+  "ssh_key_content_label": {
+    "en": "Private key content",
+    "zh-CN": "私钥内容"
+  },
+  "ssh_key_name_hint": {
+    "en": "Key name (e.g. id_ed25519)",
+    "zh-CN": "密钥名称（例如 id_ed25519）"
+  },
+  "ssh_key_import_action": {
+    "en": "Import",
+    "zh-CN": "导入"
+  },
+  "ssh_key_delete_action": {
+    "en": "Delete",
+    "zh-CN": "删除"
+  },
+  "ssh_key_delete_title": {
+    "en": "Delete private key?",
+    "zh-CN": "删除私钥？"
+  },
+  "ssh_key_delete_message": {
+    "en": "Remove private key \"{s1}\"? Host profiles using it will revert to password auth.",
+    "zh-CN": "确定删除私钥「{s1}」吗？引用它的主机配置将自动清空该私钥。"
+  },
+  "ssh_key_meta_format": {
+    "en": "{s1} private key · {s2}",
+    "zh-CN": "{s1} 私钥 · {s2}"
+  },
+  "ssh_key_imported_status": {
+    "en": "Imported SSH key: {s1}",
+    "zh-CN": "已导入 SSH 密钥：{s1}"
+  },
+  "ssh_key_import_failed_title": {
+    "en": "Key import failed",
+    "zh-CN": "密钥导入失败"
+  },
+  "ssh_key_import_failed_status": {
+    "en": "Key import failed: {s1}",
+    "zh-CN": "密钥导入失败：{s1}"
+  },
+  "ssh_key_unknown_error": {
+    "en": "Unknown error",
+    "zh-CN": "未知错误"
+  },
+  "settings_ssh_keys_title": {
+    "en": "SSH Private Keys",
+    "zh-CN": "SSH 私钥"
+  },
+  "settings_ssh_keys_none": {
+    "en": "No SSH private keys imported",
+    "zh-CN": "尚未导入 SSH 私钥"
+  },
+  "settings_known_hosts_count": {
+    "en": "Known hosts entries: {d1}",
+    "zh-CN": "已知主机记录：{d1} 条"
+  },
+  "settings_clear_known_hosts_short": {
+    "en": "Clear",
+    "zh-CN": "清空"
+  },
+  "settings_clear_known_hosts_title": {
+    "en": "Clear known_hosts?",
+    "zh-CN": "清除 known_hosts？"
+  },
+  "settings_clear_known_hosts_message": {
+    "en": "You will be prompted to verify server host keys again on next SSHMUX connection.",
+    "zh-CN": "下次连接 SSHMUX 时将重新提示验证服务器主机指纹。"
+  },
+  "settings_clear_action": {
+    "en": "Clear",
+    "zh-CN": "清除"
+  },
+  "settings_check_updates": {
+    "en": "Check for updates",
+    "zh-CN": "检查更新"
+  },
+  "update_checking": {
+    "en": "Checking for updates…",
+    "zh-CN": "正在检查更新…"
+  },
+  "update_up_to_date_title": {
+    "en": "You are up to date",
+    "zh-CN": "已是最新版本"
+  },
+  "update_up_to_date_message": {
+    "en": "Current version v{s1} is already the latest release.",
+    "zh-CN": "当前版本 v{s1} 已是最新发布版。"
+  },
+  "update_available_title": {
+    "en": "Update available ({s1})",
+    "zh-CN": "发现新版本（{s1}）"
+  },
+  "update_version_transition": {
+    "en": "Current: v{s1}  →  Latest: {s2}",
+    "zh-CN": "当前版本：v{s1}  →  最新版本：{s2}"
+  },
+  "update_no_release_notes": {
+    "en": "No release notes provided.",
+    "zh-CN": "暂无更新说明。"
+  },
+  "update_more_changes_on_github": {
+    "en": "Earlier changes omitted — tap GitHub ↗ above to view full history.",
+    "zh-CN": "更早版本的更新记录已省略，可点击右上角 GitHub ↗ 查看完整历史。"
+  },
+  "update_now": {
+    "en": "Update now",
+    "zh-CN": "立即更新"
+  },
+  "update_later": {
+    "en": "Later",
+    "zh-CN": "稍后"
+  },
+  "update_ignore_version": {
+    "en": "Ignore",
+    "zh-CN": "忽略此版本"
+  },
+  "update_open_github": {
+    "en": "Open on GitHub",
+    "zh-CN": "在 GitHub 查看"
+  },
+  "update_downloading_title": {
+    "en": "Downloading {s1}",
+    "zh-CN": "正在下载 {s1}"
+  },
+  "update_download_progress": {
+    "en": "{d1}% (%2$.1f / %3$.1f MB)",
+    "zh-CN": "{d1}%（%2$.1f / %3$.1f MB）"
+  },
+  "update_download_progress_unknown": {
+    "en": "Downloaded %1$.1f MB…",
+    "zh-CN": "已下载 %1$.1f MB…"
+  },
+  "update_verifying_sha256": {
+    "en": "Verifying SHA-256 checksum…",
+    "zh-CN": "正在校验 SHA-256…"
+  },
+  "update_check_failed_title": {
+    "en": "Update check failed",
+    "zh-CN": "检查更新失败"
+  },
+  "update_download_failed_title": {
+    "en": "Update download failed",
+    "zh-CN": "更新下载失败"
+  },
+  "update_checksum_mismatch": {
+    "en": "SHA-256 checksum verification failed. The downloaded file was discarded.",
+    "zh-CN": "SHA-256 校验失败，已删除损坏的安装包。"
+  },
+  "update_install_permission_title": {
+    "en": "Allow app installs",
+    "zh-CN": "需要开启安装权限",
+    "platform": "android"
+  },
+  "update_install_permission_message": {
+    "en": "Enable \"Install unknown apps\" for WezMobile in system settings, then tap Update again to install.",
+    "zh-CN": "请在系统设置中允许 WezMobile 安装未知应用，开启后返回即可继续安装。",
+    "platform": "android"
+  },
+  "update_open_settings": {
+    "en": "Open settings",
+    "zh-CN": "前往设置"
+  },
+  "settings_keepalive_title": {
+    "en": "Background Keep-Alive",
+    "zh-CN": "后台强力保活",
+    "platform": "android"
+  },
+  "settings_keepalive_summary": {
+    "en": "Prevent Android Doze mode and OEM battery killers from dropping SSH / SSHMUX connections while switching apps or locking the screen.",
+    "zh-CN": "关闭电池优化限制，防止切到微信/抖音或锁屏时被系统 Doze 机制挂起导致 SSH / SSHMUX 断连与页面重刷。",
+    "platform": "android"
+  },
+  "settings_keepalive_status_unrestricted": {
+    "en": "Battery optimization disabled (Recommended)",
+    "zh-CN": "已忽略电池优化（推荐）",
+    "platform": "android"
+  },
+  "settings_keepalive_status_restricted": {
+    "en": "Restricted — connections may drop in the background",
+    "zh-CN": "当前受限 — 切后台或锁屏可能断开连接",
+    "platform": "android"
+  },
+  "settings_keepalive_enable_action": {
+    "en": "Allow unrestricted background",
+    "zh-CN": "开启无限制后台运行",
+    "platform": "android"
+  },
+  "settings_keepalive_manage_action": {
+    "en": "Manage battery settings",
+    "zh-CN": "管理电池设置",
+    "platform": "android"
+  },
+  "keepalive_prompt_title": {
+    "en": "Keep sessions alive in background?",
+    "zh-CN": "开启后台无限制保活？",
+    "platform": "android"
+  },
+  "keepalive_prompt_message": {
+    "en": "To prevent Android from suspending your terminal when switching to other apps or locking the screen, allow WezMobile to bypass battery optimizations.",
+    "zh-CN": "为防止切换到其他应用或锁屏时被系统冻结终端连接，建议允许 WezMobile 忽略电池优化。",
+    "platform": "android"
+  },
+  "keepalive_prompt_enable": {
+    "en": "Allow",
+    "zh-CN": "立即开启",
+    "platform": "android"
+  },
+  "keepalive_prompt_later": {
+    "en": "Not now",
+    "zh-CN": "稍后",
+    "platform": "android"
+  },
+  "settings_updates_title": {
+    "en": "App updates",
+    "zh-CN": "软件更新"
+  },
+  "settings_updates_ready_badge": {
+    "en": "Ready to install",
+    "zh-CN": "待安装"
+  },
+  "settings_updates_idle_summary": {
+    "en": "Auto-checks daily via GitHub Releases with SHA-256 verification.",
+    "zh-CN": "每日静默检查 GitHub Releases，支持 SHA-256 校验。"
+  },
+  "settings_updates_downloaded_summary": {
+    "en": "✓ {s1} downloaded & SHA-256 verified (%2$.1f MB)",
+    "zh-CN": "✓ {s1} 已下载并通过 SHA-256 校验（%2$.1f MB）"
+  },
+  "settings_updates_install_action": {
+    "en": "Install {s1}",
+    "zh-CN": "立即安装 {s1}"
+  },
+  "gesture_guide_title": {
+    "en": "Scroll Gestures",
+    "zh-CN": "滚动手势引导"
+  },
+  "gesture_guide_one_finger_title": {
+    "en": "1-Finger Smart Scroll",
+    "zh-CN": "单指智能滚动"
+  },
+  "gesture_guide_one_finger_desc": {
+    "en": "Scrolls TUIs or history automatically",
+    "zh-CN": "自动滚动 TUI 或终端历史"
+  },
+  "gesture_guide_two_finger_title": {
+    "en": "2-Finger History",
+    "zh-CN": "双指翻看历史"
+  },
+  "gesture_guide_two_finger_desc": {
+    "en": "Always scrolls terminal scrollback",
+    "zh-CN": "在全屏 TUI 中强制翻历史"
+  },
+  "gesture_guide_ime_title": {
+    "en": "Keyboard Swipe",
+    "zh-CN": "扩展栏显隐输入法"
+  },
+  "gesture_guide_ime_desc": {
+    "en": "Swipe up on the right 3 columns to show keyboard; swipe down to hide",
+    "zh-CN": "扩展键栏右侧 3 列上划弹出输入法，下划收起"
+  },
+  "gesture_guide_dismiss": {
+    "en": "Got it",
+    "zh-CN": "知道了"
+  },
+  "connect_action": {
+    "en": "Connect",
+    "zh-CN": "连接"
+  },
+  "host_alias_placeholder": {
+    "en": "e.g. Office Win / Home PC",
+    "zh-CN": "如：办公室 Win / 家用 PC"
+  },
+  "host_profile_name_label": {
+    "en": "Name",
+    "zh-CN": "名字"
+  },
+  "host_profile_add_desc": {
+    "en": "Add host profile",
+    "zh-CN": "新建主机配置"
+  },
+  "host_profile_delete_desc": {
+    "en": "Delete host profile",
+    "zh-CN": "删除主机配置"
+  },
+  "host_profile_new_mode": {
+    "en": "Creating new profile — fill details and tap Save or Connect",
+    "zh-CN": "正在新建配置 — 填写后点击保存或连接"
+  },
+  "host_profile_delete_title": {
+    "en": "Delete host profile?",
+    "zh-CN": "删除主机配置？"
+  },
+  "host_profile_delete_message": {
+    "en": "Remove \"{s1}\" from saved hosts?",
+    "zh-CN": "确定从已保存主机中删除「{s1}」吗？"
+  },
+  "host_profile_deleted": {
+    "en": "Deleted profile {s1}",
+    "zh-CN": "已删除配置 {s1}"
+  },
+  "session_keepalive_channel_name": {
+    "en": "Active terminal session",
+    "zh-CN": "终端会话保活",
+    "platform": "android"
+  },
+  "session_keepalive_channel_desc": {
+    "en": "Keeps active SSH and SSHMUX connections alive in the background",
+    "zh-CN": "在后台保持活跃的 SSH 与 SSHMUX 连接不断开",
+    "platform": "android"
+  },
+  "session_keepalive_mux": {
+    "en": "MUX active · {d1} tabs",
+    "zh-CN": "MUX 会话保活中 · {d1} 个标签页",
+    "platform": "android"
+  },
+  "session_keepalive_connecting": {
+    "en": "Terminal session active",
+    "zh-CN": "终端会话运行中",
+    "platform": "android"
+  },
+  "transport_error_missing_proxy": {
+    "en": "Referenced proxy preset was not found ({s1}).",
+    "zh-CN": "未找到引用的代理预设（{s1}）。"
+  },
+  "transport_error_missing_jump": {
+    "en": "Referenced jump host profile was not found ({s1}).",
+    "zh-CN": "未找到引用的跳板机配置（{s1}）。"
+  },
+  "transport_error_cycle": {
+    "en": "Jump host chain contains a circular reference ({s1}).",
+    "zh-CN": "跳板机链路存在循环引用（{s1}）。"
+  },
+  "transport_error_too_many_hops": {
+    "en": "Jump host chain exceeds the maximum of {d1} hops (got {d2}).",
+    "zh-CN": "跳板机数量超出上限 {d1} 跳（当前 {d2} 跳）。"
+  },
+  "settings_proxies_section": {
+    "en": "Network Proxies",
+    "zh-CN": "网络代理"
+  },
+  "settings_proxies_summary_empty": {
+    "en": "No saved proxy presets.",
+    "zh-CN": "暂无已保存的代理预设。"
+  },
+  "settings_proxies_summary_count": {
+    "en": "{d1} saved proxy preset(s).",
+    "zh-CN": "已保存 {d1} 个代理预设。"
+  },
+  "proxy_manage_action": {
+    "en": "Manage Proxies",
+    "zh-CN": "管理代理"
+  },
+  "proxy_manage_title": {
+    "en": "Proxy Presets",
+    "zh-CN": "代理预设"
+  },
+  "proxy_add_action": {
+    "en": "Add Proxy",
+    "zh-CN": "新增代理"
+  },
+  "proxy_edit_action": {
+    "en": "Edit",
+    "zh-CN": "编辑"
+  },
+  "proxy_edit_title": {
+    "en": "Edit Proxy",
+    "zh-CN": "编辑代理"
+  },
+  "proxy_new_title": {
+    "en": "New Proxy",
+    "zh-CN": "新建代理"
+  },
+  "proxy_name_label": {
+    "en": "Preset Name",
+    "zh-CN": "预设名称"
+  },
+  "proxy_name_placeholder": {
+    "en": "e.g. Local Clash, Corp SOCKS5",
+    "zh-CN": "例如：本机 Clash、公司代理"
+  },
+  "proxy_host_label": {
+    "en": "Proxy Host",
+    "zh-CN": "代理地址"
+  },
+  "proxy_port_label": {
+    "en": "Port",
+    "zh-CN": "端口"
+  },
+  "proxy_username_label": {
+    "en": "Username (optional)",
+    "zh-CN": "用户名（可选）"
+  },
+  "proxy_password_label": {
+    "en": "Password (optional)",
+    "zh-CN": "密码（可选）"
+  },
+  "proxy_auth_badge": {
+    "en": "AUTH",
+    "zh-CN": "认证"
+  },
+  "proxy_credentials_invalid": {
+    "en": "Invalid credentials for this proxy protocol",
+    "zh-CN": "该代理协议的认证凭据格式无效"
+  },
+  "proxy_delete_title": {
+    "en": "Delete proxy preset?",
+    "zh-CN": "删除代理预设？"
+  },
+  "proxy_delete_message": {
+    "en": "Delete \"{s1}\"? Hosts using it will switch to Direct.",
+    "zh-CN": "确定删除“{s1}”？引用它的主机将自动切回直连。"
+  },
+  "proxy_empty_list": {
+    "en": "No proxies yet. Add a SOCKS5 or HTTP proxy to reuse across hosts.",
+    "zh-CN": "暂无代理预设。添加 SOCKS5 或 HTTP 代理后可在多台主机间复用。"
+  },
+  "proxy_none_direct": {
+    "en": "Direct (No Proxy)",
+    "zh-CN": "直连（无代理）"
+  },
+  "route_section_title": {
+    "en": "Network Routing",
+    "zh-CN": "网络路由（代理 / 跳板机）"
+  },
+  "route_summary_direct": {
+    "en": "Direct",
+    "zh-CN": "直连"
+  },
+  "route_proxy_label": {
+    "en": "Proxy",
+    "zh-CN": "代理"
+  },
+  "route_jump_label": {
+    "en": "SSH Jump Chain (Bastion Hops)",
+    "zh-CN": "SSH 跳板机链路"
+  },
+  "route_jump_add": {
+    "en": "+ Add Jump Host",
+    "zh-CN": "+ 添加跳板机"
+  },
+  "route_jump_picker_title": {
+    "en": "Select Jump Host Profile",
+    "zh-CN": "选择跳板机配置"
+  },
+  "route_jump_empty_candidates": {
+    "en": "No other eligible host profiles available. Save a bastion host profile first.",
+    "zh-CN": "没有可选的其他主机配置，请先保存一台跳板机配置。"
+  },
+  "route_jump_empty_hint": {
+    "en": "None (connect directly to target)",
+    "zh-CN": "无（直连目标主机）"
+  },
+  "route_preview_local": {
+    "en": "Local",
+    "zh-CN": "本机"
+  },
+  "route_preview_target": {
+    "en": "Target",
+    "zh-CN": "目标"
+  },
+  "route_badge_jump": {
+    "en": "JUMP ×{d1}",
+    "zh-CN": "跳板 ×{d1}"
+  },
+  "updater_add_source": {
+    "platform": "ios",
+    "en": "Add SideStore / AltStore Source",
+    "zh-CN": "添加到 SideStore / AltStore 源"
+  },
+  "updater_download_verify_ipa": {
+    "platform": "ios",
+    "en": "Download & Verify IPA",
+    "zh-CN": "下载并校验 IPA"
+  },
+  "updater_share_ipa": {
+    "platform": "ios",
+    "en": "Share / Install IPA",
+    "zh-CN": "分享 / 安装 IPA"
+  },
+  "gesture_hint_subtitle": {
+    "en": "Quick guide for scrolling in terminal sessions",
+    "zh-CN": "终端会话滚动操作速览"
+  },
+  "keyboard_composer_hint": {
+    "en": "Type command…",
+    "zh-CN": "输入命令…"
+  },
+  "keyboard_composer_send": {
+    "en": "Send",
+    "zh-CN": "发送"
+  },
+  "profile_deleted_toast": {
+    "en": "Deleted profile {s1}",
+    "zh-CN": "已删除配置 {s1}"
+  },
+  "profile_name_label": {
+    "en": "Profile Name (optional)",
+    "zh-CN": "配置名称（可选）"
+  },
+  "profile_saved_toast": {
+    "en": "Saved profile {s1}",
+    "zh-CN": "已保存配置 {s1}"
+  },
+  "proxy_protocol_label": {
+    "en": "Protocol",
+    "zh-CN": "协议"
+  },
+  "settings_keys_title": {
+    "en": "SSH Keys & Known Hosts",
+    "zh-CN": "SSH 密钥与已知主机"
+  },
+  "settings_zoom_grid": {
+    "en": "{d1} × {d2}",
+    "zh-CN": "{d1} × {d2}"
+  },
+  "settings_zoom_label": {
+    "en": "Terminal Zoom",
+    "zh-CN": "终端缩放"
+  },
+  "settings_zoom_preview": {
+    "en": "Grid Preview",
+    "zh-CN": "网格预览"
+  },
+  "settings_zoom_title": {
+    "en": "Display & Zoom",
+    "zh-CN": "显示与缩放"
+  },
+  "ssh_authentication_submit": {
+    "en": "Submit",
+    "zh-CN": "提交"
+  },
+  "ssh_connect": {
+    "en": "Connect",
+    "zh-CN": "连接"
+  },
+  "ssh_connect_title": {
+    "en": "Connect to Host",
+    "zh-CN": "连接到主机"
+  },
+  "ssh_connecting_short": {
+    "en": "Connecting…",
+    "zh-CN": "连接中…"
+  },
+  "ssh_disconnected": {
+    "en": "Disconnected",
+    "zh-CN": "未连接"
+  },
+  "ssh_key_content_required": {
+    "en": "Please paste the private key content.",
+    "zh-CN": "请粘贴私钥内容。"
+  },
+  "ssh_key_name_required": {
+    "en": "Please enter a key name.",
+    "zh-CN": "请输入密钥名称。"
+  },
+  "ssh_key_pub_badge": {
+    "en": "Has .pub",
+    "zh-CN": "含 .pub"
+  },
+  "ssh_keys_empty": {
+    "en": "No SSH keys stored.",
+    "zh-CN": "暂无已保存的 SSH 密钥。"
+  },
+  "ssh_known_hosts_clear": {
+    "en": "Clear",
+    "zh-CN": "清空"
+  },
+  "ssh_known_hosts_clear_message": {
+    "en": "All saved SSH host fingerprints will be removed.",
+    "zh-CN": "所有已保存的 SSH 主机指纹将被移除。"
+  },
+  "ssh_known_hosts_clear_title": {
+    "en": "Clear known_hosts?",
+    "zh-CN": "清空 known_hosts？"
+  },
+  "ssh_known_hosts_count": {
+    "en": "{d1} entries",
+    "zh-CN": "{d1} 条记录"
+  },
+  "ssh_known_hosts_label": {
+    "en": "Known Hosts",
+    "zh-CN": "已知主机"
+  },
+  "ssh_profile_new": {
+    "en": "New",
+    "zh-CN": "新建"
+  },
+  "ssh_verify_host_title": {
+    "en": "Verify Host Key",
+    "zh-CN": "验证主机密钥"
+  },
+  "status_route_error": {
+    "en": "Route error",
+    "zh-CN": "路由错误"
+  }
+}

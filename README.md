@@ -12,7 +12,7 @@ Native WezTerm client for Android & iOS — desktop-grade terminal feel in your 
 
 <p>
   <a href="https://github.com/Wishing/WezMobile/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/Wishing/WezMobile?style=flat-square&color=39c5cf" /></a>
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20%7C%20iOS%20(Early%20Stage)-3fb950?style=flat-square" />
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20%7C%20iOS%20arm64-3fb950?style=flat-square" />
   <img alt="Renderer" src="https://img.shields.io/badge/renderer-Rust%20%2B%20wgpu%20(Vulkan%20%2F%20Metal)-orange?style=flat-square" />
   <img alt="Protocol" src="https://img.shields.io/badge/SSHMUX-Codec%2042--45-6c5ce7?style=flat-square" />
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" /></a>
@@ -21,9 +21,6 @@ Native WezTerm client for Android & iOS — desktop-grade terminal feel in your 
 </div>
 
 ---
-
-> [!WARNING]
-> **iOS Status**: The iOS version is currently in an **early experimental stage** and is not yet ready for daily use. Please **do not try it yet** — use the **Android** release for now.
 
 ## Why WezMobile?
 
@@ -86,9 +83,7 @@ flowchart LR
 ### Android
 Download `WezMobile-vX.Y.Z-android-arm64.apk` from [GitHub Releases](https://github.com/Wishing/WezMobile/releases) (`arm64-v8a`).
 
-### iOS (Early Stage — Do Not Try Yet)
-> [!WARNING]
-> The iOS build is still in an early experimental stage and not ready for use. Please do not install or try it yet.
+### iOS
 - **SideStore / AltStore** *(recommended)*: Add source URL `https://github.com/Wishing/WezMobile/releases/latest/download/altstore-source.json`.
 - **TrollStore**: Install `WezMobile-vX.Y.Z-ios-arm64-unsigned.ipa` directly from [GitHub Releases](https://github.com/Wishing/WezMobile/releases).
 - **Xcode**: Clone this repo, generate `ios/WezMobile.xcodeproj` with `xcodegen`, select your free Apple ID team, and run on your iPhone.
@@ -107,9 +102,9 @@ Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed 
 
 ## Releases
 
-### Current Release: `v0.4.14`
-- **Connect Host Dialog Visual & Theme Fixes (Android)**: Fixed floating text-selection toolbar contrast and overflow inside dark dialogs, replaced the wrapped 3-button bar with a custom fixed footer (Save / Cancel / primary cyan Connect with hairline divider), added vertical scroll fading edges, and tightened English labels (`Save`, `Import Key`, `Paste Key`, `MUX detached · tabs kept`) to prevent truncation.
-- **Safe Save & Delete Row Taps (iOS)**: Isolated tap targets for the side-by-side Save Profile and Delete Profile buttons inside the Connect Host form so saving can never accidentally trigger deletion.
+### Current Release: `v0.5.0`
+- **iOS Parity with Android**: Brought the iOS client in line with Android across UI layout, Simplified Chinese CJK rendering, SSH key management, proxy & multi-hop jump connections, and bilingual copy.
+- **Interaction & UX Polish**: Unified the compact extra keys toolbar, added swipe-up on the right 3 columns to show the keyboard and swipe-down to hide it, moved swipe-up paste to `DEL`, and updated the first-run gesture guide.
 
 ---
 

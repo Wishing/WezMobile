@@ -12,7 +12,7 @@ Android 和 iOS 的原生 WezTerm 客户端，用手机也能找回终端手感�
 
 <p>
   <a href="https://github.com/Wishing/WezMobile/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/Wishing/WezMobile?style=flat-square&color=39c5cf" /></a>
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20%7C%20iOS%20(Early%20Stage)-3fb950?style=flat-square" />
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20arm64--v8a%20%7C%20iOS%20arm64-3fb950?style=flat-square" />
   <img alt="Renderer" src="https://img.shields.io/badge/renderer-Rust%20%2B%20wgpu%20(Vulkan%20%2F%20Metal)-orange?style=flat-square" />
   <img alt="Protocol" src="https://img.shields.io/badge/SSHMUX-Codec%2042--45-6c5ce7?style=flat-square" />
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" /></a>
@@ -21,9 +21,6 @@ Android 和 iOS 的原生 WezTerm 客户端，用手机也能找回终端手感�
 </div>
 
 ---
-
-> [!WARNING]
-> **iOS 版本说明**：iOS 版目前处于**早期开发阶段**，尚未达到日常可用状态，**请勿尝试**；目前请使用 **Android** 版本。
 
 ## 为什么是 WezMobile？
 
@@ -86,9 +83,7 @@ flowchart LR
 ### Android
 从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 下载 `WezMobile-vX.Y.Z-android-arm64.apk`（`arm64-v8a`）。
 
-### iOS（早期阶段，请勿尝试）
-> [!WARNING]
-> iOS 版目前处于早期开发阶段，暂不可用，请勿安装或尝试。
+### iOS
 - **SideStore / AltStore**（推荐）：添加源链接 `https://github.com/Wishing/WezMobile/releases/latest/download/altstore-source.json`。
 - **TrollStore**：直接从 [GitHub Releases](https://github.com/Wishing/WezMobile/releases) 安装 `WezMobile-vX.Y.Z-ios-arm64-unsigned.ipa`。
 - **Xcode 自编译**：克隆仓库后用 `xcodegen` 生成 `ios/WezMobile.xcodeproj`，选择你的免费 Apple ID 签名即可真机运行。
@@ -107,9 +102,9 @@ flowchart LR
 
 ## 发布记录
 
-### 当前版本：`v0.4.14`
-- **连接主机弹窗视觉与主题修复（Android）**：修复暗色弹窗内系统文字选择悬浮条黑字深蓝底与溢出问题；底部操作栏改为自定义固定底栏（顶部分割线 + 左「保存」+ 右灰字「取消」与青色实心「连接」主按钮），彻底消除英文模式下按钮折行裁切；表单增加底部滚动渐变提示并精简英文按钮/顶栏文案避免截断。
-- **保存与删除按钮热区隔离（iOS）**：修复连接主机表单同一行内「保存配置」与「删除配置」按钮共享点击热区的问题，避免误触删除。
+### 当前版本：`v0.5.0`
+- **iOS 端全面对齐 Android**：界面布局、简体中文渲染、SSH 密钥管理、代理与多跳连接以及中英双语文案全面与 Android 端保持一致。
+- **交互与体验优化**：双端统一紧凑型扩展键栏，支持在右侧 3 列上划弹出输入法、下划收起输入法，将上划粘贴移至 `DEL` 键，并同步更新首次手势引导。
 
 ---
 

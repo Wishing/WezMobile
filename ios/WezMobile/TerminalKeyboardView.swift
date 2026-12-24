@@ -220,6 +220,8 @@ private struct ToolbarKeySpec: Identifiable {
 
 struct TerminalKeyboardView: View {
     @ObservedObject var model: TerminalKeyboardModel
+    var onShowKeyboard: () -> Void = {}
+    var onHideKeyboard: () -> Void = {}
     @State private var currentPage: Int = 0
     @State private var previewPopupText: String?
 
@@ -233,7 +235,7 @@ struct TerminalKeyboardView: View {
         ),
         ToolbarKeySpec(
             id: "shift",
-            label: "SHIF",
+            label: "SHIFT",
             modifier: .shift,
             action: { $0.toggleModifier(.shift) }
         ),
@@ -266,9 +268,7 @@ struct TerminalKeyboardView: View {
         ToolbarKeySpec(
             id: "end",
             label: "END",
-            hint: "PASTE",
-            action: { $0.sendKey(keyCode: TerminalKeyCodes.KEYCODE_MOVE_END) },
-            swipeAction: { $0.pasteIntoTerminal() }
+            action: { $0.sendKey(keyCode: TerminalKeyCodes.KEYCODE_MOVE_END) }
         ),
         ToolbarKeySpec(
             id: "pgup",
@@ -295,8 +295,10 @@ struct TerminalKeyboardView: View {
         ToolbarKeySpec(
             id: "del",
             label: "DEL",
+            hint: "PASTE",
             repeats: true,
-            action: { $0.sendKey(keyCode: TerminalKeyCodes.KEYCODE_DEL) }
+            action: { $0.sendKey(keyCode: TerminalKeyCodes.KEYCODE_DEL) },
+            swipeAction: { $0.pasteIntoTerminal() }
         ),
         ToolbarKeySpec(
             id: "slash",
@@ -343,7 +345,7 @@ struct TerminalKeyboardView: View {
                         .tag(1)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                .frame(height: 76)
+                .frame(height: SharedThemeTokens.extraKeysHeightDp)
                 .background(TerminalTheme.oledBlack)
 
                 if let popup = previewPopupText {
@@ -376,15 +378,19 @@ struct TerminalKeyboardView: View {
 
     private func keyRow(_ keys: [ToolbarKeySpec]) -> some View {
         HStack(spacing: 0) {
-            ForEach(keys) { spec in
+            ForEach(Array(keys.enumerated()), id: \.element.id) { colIndex, spec in
                 ToolbarKeyButton(
                     spec: spec,
                     model: model,
+                    isImeZone: colIndex >= SharedThemeTokens.extraKeysImeZoneStartColumn,
+                    showLeftDivider: colIndex == SharedThemeTokens.extraKeysImeZoneStartColumn,
                     onSwipePreview: { text in
                         withAnimation(.easeOut(duration: 0.1)) {
                             previewPopupText = text
                         }
-                    }
+                    },
+                    onShowKeyboard: onShowKeyboard,
+                    onHideKeyboard: onHideKeyboard
                 )
             }
         }
@@ -393,7 +399,7 @@ struct TerminalKeyboardView: View {
 
     private var composerPage: some View {
         HStack(spacing: 8) {
-            TextField(L10n.tr("keyboard.placeholder"), text: Binding(
+            TextField(L10n.tr("keyboard_composer_hint"), text: Binding(
                 get: { model.composerText },
                 set: { newValue in
                     model.composerText = newValue
@@ -423,7 +429,7 @@ struct TerminalKeyboardView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 model.pasteIntoComposer()
             } label: {
-                Text(L10n.tr("selection.paste"))
+                Text(L10n.tr("selection_paste"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(TerminalTheme.inkPrimary)
                     .padding(.horizontal, 10)
@@ -439,7 +445,7 @@ struct TerminalKeyboardView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 model.sendComposerDraft()
             } label: {
-                Text(L10n.tr("keyboard.send"))
+                Text(L10n.tr("keyboard_composer_send"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(TerminalTheme.inkOnAccent)
                     .padding(.horizontal, 12)
@@ -460,10 +466,17 @@ struct TerminalKeyboardView: View {
 private struct ToolbarKeyButton: View {
     let spec: ToolbarKeySpec
     @ObservedObject var model: TerminalKeyboardModel
+    let isImeZone: Bool
+    let showLeftDivider: Bool
     let onSwipePreview: (String?) -> Void
+    let onShowKeyboard: () -> Void
+    let onHideKeyboard: () -> Void
 
     @State private var isPressed = false
     @State private var didTriggerSwipe = false
+    @State private var didTriggerImeSwipe = false
+    @State private var didRepeatTriggered = false
+    @State private var repeatStartWorkItem: DispatchWorkItem?
     @State private var repeatTimer: Timer?
     @State private var lockWorkItem: DispatchWorkItem?
 
@@ -482,19 +495,28 @@ private struct ToolbarKeyButton: View {
                 )
                 .padding(1)
 
+            if showLeftDivider {
+                HStack {
+                    Rectangle()
+                        .fill(TerminalTheme.border.opacity(0.55))
+                        .frame(width: 1)
+                    Spacer(minLength: 0)
+                }
+            }
+
             if let hint = spec.hint {
                 Text(hint == "PASTE" ? "⌘V" : hint)
                     .font(.system(size: 7.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(TerminalTheme.inkMuted.opacity(0.85))
-                    .padding(.top, 3)
-                    .padding(.trailing, 4)
+                    .padding(.top, 2.5)
+                    .padding(.trailing, 3.5)
             }
 
             Text(spec.label)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                 .foregroundStyle(active || locked ? TerminalTheme.cyan : TerminalTheme.inkPrimary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.65)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -505,33 +527,52 @@ private struct ToolbarKeyButton: View {
                     if !isPressed {
                         isPressed = true
                         didTriggerSwipe = false
+                        didTriggerImeSwipe = false
+                        didRepeatTriggered = false
                         haptic.impactOccurred()
                         beginPress()
                     }
-                    if spec.swipeAction != nil, value.translation.height < -18 {
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    if !didTriggerImeSwipe && isImeZone && dy < -24 && abs(dy) > abs(dx) * 1.2 {
+                        didTriggerImeSwipe = true
+                        didTriggerSwipe = false
+                        onSwipePreview(nil)
+                        endPress()
+                        haptic.impactOccurred()
+                        onShowKeyboard()
+                    } else if !didTriggerImeSwipe && dy > 24 && abs(dy) > abs(dx) * 1.2 {
+                        didTriggerImeSwipe = true
+                        didTriggerSwipe = false
+                        onSwipePreview(nil)
+                        endPress()
+                        haptic.impactOccurred()
+                        onHideKeyboard()
+                    } else if !didTriggerImeSwipe, spec.swipeAction != nil, dy < -18 {
                         if !didTriggerSwipe {
                             didTriggerSwipe = true
+                            endPress()
                             onSwipePreview(spec.hint)
                         }
-                    } else if didTriggerSwipe && value.translation.height >= -10 {
+                    } else if didTriggerSwipe && dy >= -10 {
                         didTriggerSwipe = false
                         onSwipePreview(nil)
                     }
                 }
                 .onEnded { _ in
                     endPress()
-                    if didTriggerSwipe, let swipe = spec.swipeAction {
+                    if didTriggerImeSwipe {
+                        // Handled as IME show/hide swipe.
+                    } else if didTriggerSwipe, let swipe = spec.swipeAction {
                         haptic.impactOccurred()
                         swipe(model)
-                    } else if lockWorkItem != nil || spec.repeats == false {
-                        if spec.modifier == nil {
-                            spec.action(model)
-                        } else if !didLockTriggered {
-                            spec.action(model)
-                        }
+                    } else if !didRepeatTriggered && !didLockTriggered {
+                        spec.action(model)
                     }
                     isPressed = false
                     didTriggerSwipe = false
+                    didTriggerImeSwipe = false
+                    didRepeatTriggered = false
                     onSwipePreview(nil)
                 }
         )
@@ -546,19 +587,27 @@ private struct ToolbarKeyButton: View {
         if locked || active {
             return TerminalTheme.cyanTint
         }
-        return TerminalTheme.oledBlack
+        return isImeZone ? TerminalTheme.canvas : TerminalTheme.oledBlack
     }
 
     private func beginPress() {
         didLockTriggered = false
+        didRepeatTriggered = false
         if spec.repeats {
-            spec.action(model)
-            let timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in
+            let startWork = DispatchWorkItem {
                 Task { @MainActor in
+                    didRepeatTriggered = true
                     spec.action(model)
+                    let timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in
+                        Task { @MainActor in
+                            spec.action(model)
+                        }
+                    }
+                    repeatTimer = timer
                 }
             }
-            repeatTimer = timer
+            repeatStartWorkItem = startWork
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: startWork)
         } else if let modifier = spec.modifier {
             let work = DispatchWorkItem {
                 Task { @MainActor in
@@ -573,6 +622,8 @@ private struct ToolbarKeyButton: View {
     }
 
     private func endPress() {
+        repeatStartWorkItem?.cancel()
+        repeatStartWorkItem = nil
         repeatTimer?.invalidate()
         repeatTimer = nil
         lockWorkItem?.cancel()

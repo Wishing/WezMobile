@@ -47,17 +47,27 @@ val hasReleaseSigning = releaseStoreFile != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
 
+val sharedAppJson = providers.fileContents(
+    rootProject.layout.projectDirectory.file("../shared/app.json")
+).asText.get()
+fun sharedJsonString(key: String): String =
+    Regex(""""$key"\s*:\s*"([^"]+)"""").find(sharedAppJson)?.groupValues?.get(1)
+        ?: error("Missing string key '$key' in shared/app.json")
+fun sharedJsonInt(key: String): Int =
+    Regex(""""$key"\s*:\s*(\d+)""").find(sharedAppJson)?.groupValues?.get(1)?.toInt()
+        ?: error("Missing int key '$key' in shared/app.json")
+
 android {
-    namespace = "com.wishing.wezmobile"
+    namespace = sharedJsonString("bundleId")
     compileSdk = 37
     ndkVersion = "27.3.13750724"
 
     defaultConfig {
-        applicationId = "com.wishing.wezmobile"
+        applicationId = sharedJsonString("bundleId")
         minSdk = 24
         targetSdk = 35
-        versionCode = 414
-        versionName = "0.4.14"
+        versionCode = sharedJsonInt("build")
+        versionName = sharedJsonString("version")
 
         ndk {
             abiFilters.add("arm64-v8a")
@@ -205,6 +215,35 @@ val buildRustAndroidDebug by tasks.registering(Exec::class) {
         "--package", "wezmobile-android",
         "--release",
     )
+}
+
+val syncShared by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Generate and sync Android/iOS shared resources from shared/"
+
+    val repoRoot = rootProject.layout.projectDirectory.dir("..")
+    val isWindows = System.getProperty("os.name").lowercase().contains("windows")
+    workingDir(repoRoot.asFile)
+    inputs.dir(repoRoot.dir("shared"))
+    inputs.file(repoRoot.file("scripts/sync-shared.py"))
+    outputs.files(
+        repoRoot.file("android/app/src/main/res/values/strings.xml"),
+        repoRoot.file("android/app/src/main/res/values-zh-rCN/strings.xml"),
+        repoRoot.file("android/app/src/main/res/values/colors.xml"),
+        repoRoot.file("android/app/src/main/res/drawable-nodpi/wezterm_icon.png"),
+        repoRoot.file("android/app/src/main/java/com/wishing/wezmobile/GeneratedThemeTokens.kt"),
+        repoRoot.file("android/app/src/main/java/com/wishing/wezmobile/GeneratedSharedConfig.kt"),
+        repoRoot.file("ios/WezMobile/en.lproj/Localizable.strings"),
+        repoRoot.file("ios/WezMobile/zh-Hans.lproj/Localizable.strings"),
+        repoRoot.file("ios/WezMobile/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"),
+        repoRoot.file("ios/WezMobile/GeneratedThemeTokens.swift"),
+        repoRoot.file("ios/WezMobile/GeneratedSharedConfig.swift"),
+    )
+    commandLine(if (isWindows) "python" else "python3", "scripts/sync-shared.py")
+}
+
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(syncShared)
 }
 
 tasks.matching { it.name == "mergeDebugJniLibFolders" }.configureEach {

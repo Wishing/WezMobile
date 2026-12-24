@@ -79,7 +79,7 @@ def main() -> None:
                     "WezMobile is a mobile SSH and WezTerm SSHMUX terminal powered by "
                     "WezTerm's Rust core and Metal GPU rendering."
                 ),
-                "iconURL": f"https://raw.githubusercontent.com/{repo}/main/ios/WezMobile/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+                "iconURL": f"https://raw.githubusercontent.com/{repo}/main/shared/assets/app-icon.png",
                 "tintColor": "#39C5CF",
                 "category": "developer",
                 "versions": [

@@ -26,14 +26,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 internal object AppUpdater {
-    const val LATEST_RELEASE_API =
-        "https://api.github.com/repos/Wishing/WezMobile/releases/latest"
-    private const val RELEASES_PER_PAGE = 10
+    const val LATEST_RELEASE_API = SharedAppConfig.LATEST_RELEASE_API
+    private const val RELEASES_PER_PAGE = SharedAppConfig.RELEASES_PER_PAGE
     private const val MAX_CHANGELOG_RELEASES = 6
-    const val RELEASES_LIST_API =
-        "https://api.github.com/repos/Wishing/WezMobile/releases?per_page=$RELEASES_PER_PAGE"
-    const val RELEASES_PAGE_URL =
-        "https://github.com/Wishing/WezMobile/releases"
+    const val RELEASES_LIST_API = SharedAppConfig.RELEASES_LIST_API
+    const val RELEASES_PAGE_URL = SharedAppConfig.RELEASES_PAGE_URL
     private const val PREFS_NAME = "app_updater"
     private const val KEY_LAST_CHECK_MS = "last_check_ms"
     private const val KEY_IGNORED_VERSION = "ignored_version"
@@ -42,7 +39,7 @@ internal object AppUpdater {
     private const val KEY_RESUME_AFTER_PERMISSION = "resume_install_after_permission"
     private const val CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
     private const val UPDATES_DIR = "updates"
-    private const val USER_AGENT = "WezMobile"
+    private const val USER_AGENT = SharedAppConfig.USER_AGENT
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 30_000
     private const val MAX_REDIRECTS = 5

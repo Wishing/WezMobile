@@ -18,25 +18,25 @@ import com.google.android.material.textfield.TextInputLayout
  * stylings used across MainActivity, SettingsActivity, and TerminalKeyboardView.
  */
 internal object TerminalTheme {
-    const val OLED_BLACK = 0xFF000000.toInt()
-    const val CANVAS = 0xFF0B0E14.toInt()
-    const val BAR_SECONDARY = 0xFF0D1117.toInt()
-    const val SURFACE = 0xFF11161F.toInt()
-    const val MODAL = 0xFF151B26.toInt()
-    const val ACTIVE_FILL = 0xFF1B2432.toInt()
-    const val BORDER = 0xFF232B38.toInt()
+    const val OLED_BLACK = SharedThemeTokens.OLED_BLACK
+    const val CANVAS = SharedThemeTokens.CANVAS
+    const val BAR_SECONDARY = SharedThemeTokens.BAR_SECONDARY
+    const val SURFACE = SharedThemeTokens.SURFACE
+    const val MODAL = SharedThemeTokens.MODAL
+    const val ACTIVE_FILL = SharedThemeTokens.ACTIVE_FILL
+    const val BORDER = SharedThemeTokens.BORDER
 
-    const val INK_PRIMARY = 0xFFE6EDF3.toInt()
-    const val INK_MUTED = 0xFF7D8590.toInt()
-    const val INK_ON_ACCENT = 0xFF061014.toInt()
+    const val INK_PRIMARY = SharedThemeTokens.INK_PRIMARY
+    const val INK_MUTED = SharedThemeTokens.INK_MUTED
+    const val INK_ON_ACCENT = SharedThemeTokens.INK_ON_ACCENT
 
-    const val CYAN = 0xFF39C5CF.toInt()
-    const val CYAN_DIM = 0xFF1E4C52.toInt()
-    const val CYAN_TINT = 0x1F39C5CF
-    const val EMERALD = 0xFF3FB950.toInt()
-    const val AMBER = 0xFFD29922.toInt()
-    const val CRIMSON = 0xFFF85149.toInt()
-    const val CRIMSON_TINT = 0x1FF85149
+    const val CYAN = SharedThemeTokens.CYAN
+    const val CYAN_DIM = SharedThemeTokens.CYAN_DIM
+    const val CYAN_TINT = SharedThemeTokens.CYAN_TINT
+    const val EMERALD = SharedThemeTokens.EMERALD
+    const val AMBER = SharedThemeTokens.AMBER
+    const val CRIMSON = SharedThemeTokens.CRIMSON
+    const val CRIMSON_TINT = SharedThemeTokens.CRIMSON_TINT
 
     private fun dp(context: Context, value: Float): Int =
         (value * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
@@ -59,7 +59,7 @@ internal object TerminalTheme {
         fillColor: Int = SURFACE,
         strokeColor: Int = BORDER,
         pressedColor: Int = ACTIVE_FILL,
-        radiusDp: Float = 6f,
+        radiusDp: Float = SharedThemeTokens.BUTTON_CORNER_RADIUS_DP,
     ): StateListDrawable {
         val radius = dp(context, radiusDp).toFloat()
         val stroke = dp(context, 1f)
@@ -104,7 +104,7 @@ internal object TerminalTheme {
         context: Context,
         fillColor: Int = OLED_BLACK,
         strokeColor: Int = BORDER,
-        radiusDp: Float = 8f,
+        radiusDp: Float = SharedThemeTokens.BOX_CORNER_RADIUS_DP,
     ): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = dp(context, radiusDp).toFloat()
@@ -115,8 +115,8 @@ internal object TerminalTheme {
     fun styleObsidianCard(context: Context, card: MaterialCardView) {
         card.setCardBackgroundColor(SURFACE)
         card.strokeColor = BORDER
-        card.strokeWidth = dp(context, 1f)
-        card.radius = dp(context, 12f).toFloat()
+        card.strokeWidth = dp(context, SharedThemeTokens.BORDER_WIDTH_DP)
+        card.radius = dp(context, SharedThemeTokens.CARD_CORNER_RADIUS_DP).toFloat()
         card.cardElevation = 0f
     }
 
@@ -126,7 +126,7 @@ internal object TerminalTheme {
         strokeColor: Int = BORDER,
         pressedColor: Int = ACTIVE_FILL,
         textColor: Int = INK_PRIMARY,
-        radiusDp: Float = 6f,
+        radiusDp: Float = SharedThemeTokens.BUTTON_CORNER_RADIUS_DP,
         mono: Boolean = true,
     ) {
         button.backgroundTintList = null

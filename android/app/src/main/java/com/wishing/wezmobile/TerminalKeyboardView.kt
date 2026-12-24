@@ -79,6 +79,8 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
     var onComposerDraftsChanged: ((Map<String, String>) -> Unit)? = null
     var onPasteRequested: (() -> Unit)? = null
     var onToggleImeRequested: (() -> Unit)? = null
+    var onShowImeRequested: (() -> Unit)? = null
+    var onHideImeRequested: (() -> Unit)? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val longPressTimeout = ViewConfiguration.getLongPressTimeout().toLong()
@@ -131,7 +133,7 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
             KeySpec(label = "—", text = "-", popupLabel = "|", popupText = "|", cornerHint = "|"),
             KeySpec(label = "HOME", keyCode = KeyEvent.KEYCODE_MOVE_HOME, popupLabel = "\\", popupText = "\\", cornerHint = "\\"),
             KeySpec(label = "↑", keyCode = KeyEvent.KEYCODE_DPAD_UP, repeat = true),
-            KeySpec(label = "END", keyCode = KeyEvent.KEYCODE_MOVE_END, popupLabel = "Paste", popupPaste = true),
+            KeySpec(label = "END", keyCode = KeyEvent.KEYCODE_MOVE_END),
             KeySpec(label = "PGUP", keyCode = KeyEvent.KEYCODE_PAGE_UP, repeat = true),
         ),
         listOf(
@@ -143,7 +145,7 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
                 cornerHint = ":",
             ),
             KeySpec(label = "CTRL", isCtrl = true),
-            KeySpec(label = "DEL", keyCode = KeyEvent.KEYCODE_FORWARD_DEL, repeat = true),
+            KeySpec(label = "DEL", keyCode = KeyEvent.KEYCODE_FORWARD_DEL, repeat = true, popupLabel = "PASTE", popupPaste = true, cornerHint = "⌘V"),
             KeySpec(label = "/", text = "/", popupLabel = "?", popupText = "?", cornerHint = "?"),
             KeySpec(label = "←", keyCode = KeyEvent.KEYCODE_DPAD_LEFT, repeat = true),
             KeySpec(label = "↓", keyCode = KeyEvent.KEYCODE_DPAD_DOWN, repeat = true),
@@ -261,8 +263,8 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
             val row = LinearLayout(context).apply {
                 orientation = HORIZONTAL
             }
-            rowSpecs.forEach { spec ->
-                val cell = createKeyCell(spec)
+            rowSpecs.forEachIndexed { colIndex, spec ->
+                val cell = createKeyCell(spec, colIndex)
                 if (spec.isCtrl) ctrlView = cell
                 if (spec.isAlt) altView = cell
                 if (spec.isShift) shiftView = cell
@@ -303,7 +305,9 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun createKeyCell(spec: KeySpec): KeyCell {
+    private fun createKeyCell(spec: KeySpec, colIndex: Int): KeyCell {
+        val isImeZone = colIndex >= SharedThemeTokens.EXTRA_KEYS_IME_ZONE_START_COLUMN
+        val baseBg = if (isImeZone) TerminalTheme.CANVAS else Color.TRANSPARENT
         val primaryText = TextView(context).apply {
             text = spec.label
             setTextColor(Color.WHITE)
@@ -313,7 +317,19 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
         val root = FrameLayout(context).apply {
-            setBackgroundColor(Color.TRANSPARENT)
+            setBackgroundColor(baseBg)
+            if (colIndex == SharedThemeTokens.EXTRA_KEYS_IME_ZONE_START_COLUMN) {
+                addView(
+                    View(context).apply {
+                        setBackgroundColor(0x55232B38)
+                    },
+                    FrameLayout.LayoutParams(
+                        dp(1).coerceAtLeast(1),
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        Gravity.START,
+                    ),
+                )
+            }
             addView(
                 primaryText,
                 FrameLayout.LayoutParams(
@@ -343,9 +359,11 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
             }
 
             val swipeThresholdPx = dp(32)
+            var downX = 0f
             var downY = 0f
             var popupShown = false
             var longPressed = false
+            var imeSwipeTriggered = false
 
             val longPressRunnable = Runnable {
                 longPressed = true
@@ -379,9 +397,11 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
                 if (!view.isEnabled) return@setOnTouchListener false
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
                         downY = event.rawY
                         popupShown = false
                         longPressed = false
+                        imeSwipeTriggered = false
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         view.setBackgroundColor(PRESSED_BG)
                         if (spec.isCtrl || spec.isAlt || spec.isShift || spec.repeat) {
@@ -390,14 +410,31 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        if (spec.popupLabel != null && event.rawY - downY < -swipeThresholdPx) {
+                        val dx = event.rawX - downX
+                        val dy = event.rawY - downY
+                        if (!imeSwipeTriggered && isImeZone && dy < -swipeThresholdPx && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.2f) {
+                            imeSwipeTriggered = true
+                            handler.removeCallbacks(longPressRunnable)
+                            cancelRepeat()
+                            dismissPopup()
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onShowImeRequested?.invoke()
+                        } else if (!imeSwipeTriggered && dy > swipeThresholdPx && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.2f) {
+                            imeSwipeTriggered = true
+                            handler.removeCallbacks(longPressRunnable)
+                            cancelRepeat()
+                            dismissPopup()
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onHideImeRequested?.invoke()
+                        } else if (!imeSwipeTriggered && spec.popupLabel != null && dy < -swipeThresholdPx) {
                             if (!popupShown) {
                                 popupShown = true
                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 handler.removeCallbacks(longPressRunnable)
+                                cancelRepeat()
                                 showPopup(view, spec.popupLabel)
                             }
-                        } else if (popupShown && event.rawY - downY >= -swipeThresholdPx) {
+                        } else if (popupShown && dy >= -swipeThresholdPx) {
                             popupShown = false
                             dismissPopup()
                         }
@@ -407,10 +444,12 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
                         handler.removeCallbacks(longPressRunnable)
                         cancelRepeat()
                         dismissPopup()
-                        view.setBackgroundColor(Color.TRANSPARENT)
+                        view.setBackgroundColor(baseBg)
                         updateModifierAppearance()
 
-                        if (popupShown) {
+                        if (imeSwipeTriggered) {
+                            // Handled as IME show/hide swipe.
+                        } else if (popupShown) {
                             dispatchPopup(spec)
                         } else if (!longPressed) {
                             when {
@@ -450,7 +489,7 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
                         handler.removeCallbacks(longPressRunnable)
                         cancelRepeat()
                         dismissPopup()
-                        view.setBackgroundColor(Color.TRANSPARENT)
+                        view.setBackgroundColor(baseBg)
                         updateModifierAppearance()
                         true
                     }
@@ -584,7 +623,7 @@ internal class TerminalKeyboardView(context: Context) : LinearLayout(context) {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private companion object {
-        const val TOOLBAR_HEIGHT_DP = 75
+        val TOOLBAR_HEIGHT_DP = SharedThemeTokens.EXTRA_KEYS_HEIGHT_DP.toInt()
         val BG_BLACK = TerminalTheme.OLED_BLACK
         val ACTIVE_CYAN = TerminalTheme.CYAN
         val PRESSED_BG = TerminalTheme.MODAL
