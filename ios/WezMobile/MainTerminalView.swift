@@ -29,6 +29,7 @@ final class TerminalSessionViewModel: ObservableObject {
     @Published private(set) var hasActiveSession: Bool = false
     @Published var lastError: Bool = false
     @Published var isKeyboardVisible: Bool = false
+    @Published var markedText: String = ""
     private var isManualDisconnect: Bool = false
     private var hadAttachedInCurrentSession: Bool = false
     private var isProbingMux: Bool = false
@@ -838,9 +839,36 @@ struct MainTerminalView: View {
                         DispatchQueue.main.async {
                             showKeyboardTrigger = trigger
                         }
+                    },
+                    onMarkedTextChanged: { text in
+                        DispatchQueue.main.async {
+                            session.markedText = text
+                        }
                     }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if !session.markedText.isEmpty {
+                    VStack {
+                        Spacer()
+                        HStack {
+                            Text(session.markedText)
+                                .font(.system(size: 13, design: .monospaced))
+                                .foregroundStyle(TerminalTheme.inkPrimary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .obsidianCard(
+                                    background: TerminalTheme.modal.opacity(0.95),
+                                    cornerRadius: 8,
+                                    borderColor: TerminalTheme.cyan
+                                )
+                            Spacer()
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 8)
+                    }
+                    .allowsHitTesting(false)
+                }
 
                 if selection.isSelectionActive || selection.isPasteOnlyActive {
                     let anchor = selection.menuAnchorRect ?? CGRect(x: geo.size.width * 0.5, y: 80, width: 0, height: 0)

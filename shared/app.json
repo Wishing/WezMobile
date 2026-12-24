@@ -2,8 +2,8 @@
   "name": "WezMobile",
   "developer": "Wishing",
   "bundleId": "com.wishing.wezmobile",
-  "version": "0.5.1",
-  "build": 501,
+  "version": "0.5.2",
+  "build": 502,
   "githubRepo": "Wishing/WezMobile",
   "releasesPerPage": 10,
   "terminalZoom": {

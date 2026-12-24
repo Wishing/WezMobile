@@ -102,9 +102,8 @@ Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed 
 
 ## Releases
 
-### Current Release: `v0.5.1`
-- **New Idle Screen Pixel Terminal**: Replaced the idle screen graphic with a multi-color retro pixel terminal (`>_`), and aligned the iOS disconnected home screen with Android by hiding the extra keys bar when disconnected.
-- **Localization & UI Fixes**: Fixed iOS update dialog title formatting and button theme tint, cleaned up duplicate developer bio text and Settings button labels, unified the Android developer repository link, and fixed remaining hardcoded/mismatched bilingual strings on both platforms.
+### Current Release: `v0.5.2`
+- **iOS Chinese & CJK IME Input**: Upgraded the iOS terminal view to full `UITextInput` composition with a live pre-edit bar and atomic UTF-8 output, enabling Pinyin, Wubi, handwriting, and third-party Chinese keyboards on iPhone.
 
 ---
 

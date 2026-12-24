@@ -2,7 +2,38 @@ import QuartzCore
 import SwiftUI
 import UIKit
 
-final class TerminalMetalView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
+private final class TerminalTextPosition: UITextPosition {
+    let offset: Int
+    init(_ offset: Int) {
+        self.offset = offset
+        super.init()
+    }
+}
+
+private final class TerminalTextRange: UITextRange {
+    let startOffset: Int
+    let endOffset: Int
+
+    init(start: Int, end: Int) {
+        self.startOffset = min(start, end)
+        self.endOffset = max(start, end)
+        super.init()
+    }
+
+    override var start: UITextPosition {
+        TerminalTextPosition(startOffset)
+    }
+
+    override var end: UITextPosition {
+        TerminalTextPosition(endOffset)
+    }
+
+    override var isEmpty: Bool {
+        startOffset == endOffset
+    }
+}
+
+final class TerminalMetalView: UIView, UITextInput, UIGestureRecognizerDelegate {
     override class var layerClass: AnyClass {
         CAMetalLayer.self
     }
@@ -20,6 +51,23 @@ final class TerminalMetalView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     var onHistoryOffsetChanged: ((Int32) -> Void)?
     var isSelectionActiveProvider: (() -> Bool)?
     var isTerminalReady: Bool = false
+    var onMarkedTextChanged: ((String) -> Void)?
+
+    // MARK: - UITextInput Composition State
+    private var markedTextBuffer: String = ""
+    private var markedSelectedRange: NSRange = NSRange(location: 0, length: 0)
+    weak var inputDelegate: UITextInputDelegate?
+    var markedTextStyle: [NSAttributedString.Key: Any]?
+    private(set) lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
+
+    // UITextInputTraits
+    var autocapitalizationType: UITextAutocapitalizationType = .none
+    var autocorrectionType: UITextAutocorrectionType = .no
+    var spellCheckingType: UITextSpellCheckingType = .no
+    var smartQuotesType: UITextSmartQuotesType = .no
+    var smartDashesType: UITextSmartDashesType = .no
+    var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
+    var keyboardAppearance: UIKeyboardAppearance = .dark
 
     private var surfaceAttached = false
     private var lastSurfaceSize: CGSize = .zero
@@ -269,15 +317,29 @@ final class TerminalMetalView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         false
     }
 
-    // MARK: - UIKeyInput
+    // MARK: - UIKeyInput / UITextInput
 
     var hasText: Bool {
         true
     }
 
-    func insertText(_ text: String) {
+    private func updateMarkedTextDisplay(_ text: String) {
+        onMarkedTextChanged?(text)
+    }
+
+    func clearMarkedText() {
+        guard !markedTextBuffer.isEmpty else { return }
+        inputDelegate?.textWillChange(self)
+        markedTextBuffer = ""
+        markedSelectedRange = NSRange(location: 0, length: 0)
+        inputDelegate?.textDidChange(self)
+        updateMarkedTextDisplay("")
+    }
+
+    private func commitTextToTerminal(_ text: String) {
+        guard !text.isEmpty else { return }
         let meta = modifierProvider?() ?? 0
-        if text == "\n" {
+        if text == "\n" || text == "\r" {
             RustBridge.keyEvent(keyCode: TerminalKeyCodes.KEYCODE_ENTER, unicodeCodePoint: 0, metaState: meta, isDown: true)
             RustBridge.keyEvent(keyCode: TerminalKeyCodes.KEYCODE_ENTER, unicodeCodePoint: 0, metaState: meta, isDown: false)
             return
@@ -287,6 +349,11 @@ final class TerminalMetalView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
             RustBridge.keyEvent(keyCode: TerminalKeyCodes.KEYCODE_TAB, unicodeCodePoint: 0, metaState: meta, isDown: false)
             return
         }
+        let hasNonAscii = text.unicodeScalars.contains { $0.value > 0x7F }
+        if meta == 0 && (hasNonAscii || text.unicodeScalars.count > 1) {
+            _ = RustBridge.sshWriteText(text)
+            return
+        }
         for scalar in text.unicodeScalars {
             let codePoint = Int32(scalar.value)
             RustBridge.keyEvent(keyCode: 0, unicodeCodePoint: codePoint, metaState: meta, isDown: true)
@@ -294,10 +361,199 @@ final class TerminalMetalView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         }
     }
 
+    func insertText(_ text: String) {
+        if !markedTextBuffer.isEmpty {
+            markedTextBuffer = ""
+            markedSelectedRange = NSRange(location: 0, length: 0)
+            updateMarkedTextDisplay("")
+        }
+        commitTextToTerminal(text)
+    }
+
     func deleteBackward() {
+        if !markedTextBuffer.isEmpty {
+            markedTextBuffer.removeLast()
+            let len = markedTextBuffer.utf16.count
+            markedSelectedRange = NSRange(location: len, length: 0)
+            updateMarkedTextDisplay(markedTextBuffer)
+            return
+        }
         let meta = modifierProvider?() ?? 0
         RustBridge.keyEvent(keyCode: TerminalKeyCodes.KEYCODE_DEL, unicodeCodePoint: 0, metaState: meta, isDown: true)
         RustBridge.keyEvent(keyCode: TerminalKeyCodes.KEYCODE_DEL, unicodeCodePoint: 0, metaState: meta, isDown: false)
+    }
+
+    // MARK: - UITextInput Protocol
+
+    var beginningOfDocument: UITextPosition {
+        TerminalTextPosition(0)
+    }
+
+    var endOfDocument: UITextPosition {
+        TerminalTextPosition(markedTextBuffer.utf16.count)
+    }
+
+    var selectedTextRange: UITextRange? {
+        get {
+            let len = markedTextBuffer.utf16.count
+            let loc = min(max(markedSelectedRange.location, 0), len)
+            let end = min(max(loc + markedSelectedRange.length, loc), len)
+            return TerminalTextRange(start: loc, end: end)
+        }
+        set {
+            guard let range = newValue as? TerminalTextRange else {
+                markedSelectedRange = NSRange(location: markedTextBuffer.utf16.count, length: 0)
+                return
+            }
+            let len = markedTextBuffer.utf16.count
+            let start = min(max(range.startOffset, 0), len)
+            let end = min(max(range.endOffset, start), len)
+            markedSelectedRange = NSRange(location: start, length: end - start)
+        }
+    }
+
+    var markedTextRange: UITextRange? {
+        guard !markedTextBuffer.isEmpty else { return nil }
+        return TerminalTextRange(start: 0, end: markedTextBuffer.utf16.count)
+    }
+
+    func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        let next = markedText ?? ""
+        markedTextBuffer = next
+        let len = next.utf16.count
+        let loc = min(max(selectedRange.location, 0), len)
+        let selLen = min(max(selectedRange.length, 0), len - loc)
+        markedSelectedRange = NSRange(location: loc, length: selLen)
+        updateMarkedTextDisplay(next)
+    }
+
+    func unmarkText() {
+        guard !markedTextBuffer.isEmpty else { return }
+        let committed = markedTextBuffer
+        markedTextBuffer = ""
+        markedSelectedRange = NSRange(location: 0, length: 0)
+        updateMarkedTextDisplay("")
+        commitTextToTerminal(committed)
+    }
+
+    func text(in range: UITextRange) -> String? {
+        guard let r = range as? TerminalTextRange else { return nil }
+        let ns = markedTextBuffer as NSString
+        let len = ns.length
+        let start = min(max(r.startOffset, 0), len)
+        let end = min(max(r.endOffset, start), len)
+        return ns.substring(with: NSRange(location: start, length: end - start))
+    }
+
+    func replace(_ range: UITextRange, withText text: String) {
+        if markedTextBuffer.isEmpty {
+            commitTextToTerminal(text)
+            return
+        }
+        guard let r = range as? TerminalTextRange else { return }
+        let ns = markedTextBuffer as NSString
+        let len = ns.length
+        let start = min(max(r.startOffset, 0), len)
+        let end = min(max(r.endOffset, start), len)
+        let updated = ns.replacingCharacters(in: NSRange(location: start, length: end - start), with: text)
+        markedTextBuffer = updated
+        let cursor = start + text.utf16.count
+        markedSelectedRange = NSRange(location: min(cursor, updated.utf16.count), length: 0)
+        updateMarkedTextDisplay(updated)
+    }
+
+    func textRange(from fromPosition: UITextPosition, to toPosition: UITextPosition) -> UITextRange? {
+        guard let from = fromPosition as? TerminalTextPosition,
+              let to = toPosition as? TerminalTextPosition else { return nil }
+        return TerminalTextRange(start: from.offset, end: to.offset)
+    }
+
+    func position(from position: UITextPosition, offset: Int) -> UITextPosition? {
+        guard let pos = position as? TerminalTextPosition else { return nil }
+        let len = markedTextBuffer.utf16.count
+        let next = pos.offset + offset
+        guard next >= 0 && next <= len else { return nil }
+        return TerminalTextPosition(next)
+    }
+
+    func position(from position: UITextPosition, in direction: UITextLayoutDirection, offset: Int) -> UITextPosition? {
+        switch direction {
+        case .left, .up:
+            return self.position(from: position, offset: -offset)
+        case .right, .down:
+            return self.position(from: position, offset: offset)
+        @unknown default:
+            return self.position(from: position, offset: offset)
+        }
+    }
+
+    func compare(_ position: UITextPosition, to other: UITextPosition) -> ComparisonResult {
+        guard let a = position as? TerminalTextPosition,
+              let b = other as? TerminalTextPosition else { return .orderedSame }
+        if a.offset < b.offset { return .orderedAscending }
+        if a.offset > b.offset { return .orderedDescending }
+        return .orderedSame
+    }
+
+    func offset(from: UITextPosition, to toPosition: UITextPosition) -> Int {
+        guard let a = from as? TerminalTextPosition,
+              let b = toPosition as? TerminalTextPosition else { return 0 }
+        return b.offset - a.offset
+    }
+
+    func position(within range: UITextRange, farthestIn direction: UITextLayoutDirection) -> UITextPosition? {
+        guard let r = range as? TerminalTextRange else { return nil }
+        switch direction {
+        case .left, .up:
+            return TerminalTextPosition(r.startOffset)
+        case .right, .down:
+            return TerminalTextPosition(r.endOffset)
+        @unknown default:
+            return TerminalTextPosition(r.endOffset)
+        }
+    }
+
+    func characterRange(byExtending position: UITextPosition, in direction: UITextLayoutDirection) -> UITextRange? {
+        guard let p = position as? TerminalTextPosition else { return nil }
+        let len = markedTextBuffer.utf16.count
+        switch direction {
+        case .left, .up:
+            return TerminalTextRange(start: 0, end: p.offset)
+        case .right, .down:
+            return TerminalTextRange(start: p.offset, end: len)
+        @unknown default:
+            return TerminalTextRange(start: p.offset, end: p.offset)
+        }
+    }
+
+    func baseWritingDirection(for position: UITextPosition, in direction: UITextStorageDirection) -> NSWritingDirection {
+        .leftToRight
+    }
+
+    func setBaseWritingDirection(_ writingDirection: NSWritingDirection, for range: UITextRange) {}
+
+    func firstRect(for range: UITextRange) -> CGRect {
+        caretRect(for: range.start)
+    }
+
+    func caretRect(for position: UITextPosition) -> CGRect {
+        CGRect(x: 8, y: max(0, bounds.height - 28), width: 2, height: 20)
+    }
+
+    func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
+        []
+    }
+
+    func closestPosition(to point: CGPoint) -> UITextPosition? {
+        endOfDocument
+    }
+
+    func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? {
+        range.end
+    }
+
+    func characterRange(at point: CGPoint) -> UITextRange? {
+        nil
     }
 
     // MARK: - Hardware Keyboard
@@ -386,6 +642,7 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
     var onHistoryOffsetChanged: ((Int32) -> Void)?
     var onKeyboardVisibilityChanged: ((Bool) -> Void)?
     var onShowKeyboardReady: ((@escaping () -> Void) -> Void)?
+    var onMarkedTextChanged: ((String) -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -398,6 +655,7 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
         let metalView = TerminalMetalView(frame: .zero)
         metalView.translatesAutoresizingMaskIntoConstraints = false
         metalView.isTerminalReady = isTerminalReady
+        metalView.onMarkedTextChanged = onMarkedTextChanged
         metalView.modifierProvider = modifierProvider
         metalView.isSelectionActiveProvider = { [weak controller = selectionController] in
             guard let controller else { return false }
@@ -471,8 +729,12 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
         context.coordinator.parent = self
         context.coordinator.setPaused(isPumpPaused)
         context.coordinator.metalView?.isTerminalReady = isTerminalReady
-        if !isTerminalReady, context.coordinator.metalView?.isFirstResponder == true {
-            context.coordinator.metalView?.resignFirstResponder()
+        context.coordinator.metalView?.onMarkedTextChanged = onMarkedTextChanged
+        if !isTerminalReady {
+            context.coordinator.metalView?.clearMarkedText()
+            if context.coordinator.metalView?.isFirstResponder == true {
+                context.coordinator.metalView?.resignFirstResponder()
+            }
         }
         context.coordinator.metalView?.modifierProvider = modifierProvider
         context.coordinator.metalView?.onZoomChanged = onZoomChanged
