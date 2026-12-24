@@ -46,3 +46,47 @@ final class TerminalScrollAccumulator {
         }
     }
 }
+
+final class TerminalScrollMomentum {
+    static let decelerationRatePerMs: Float = 0.998
+    static let minStartVelocityPxPerSec: Float = 180.0
+    static let stopVelocityPxPerSec: Float = 40.0
+    static let maxStepDt: Double = 0.05
+
+    private(set) var isActive: Bool = false
+    private(set) var velocityPxPerSec: Float = 0
+    private(set) var forceHistory: Bool = false
+    private(set) var anchorX: Float = 0
+    private(set) var anchorY: Float = 0
+
+    func start(velocityPxPerSec: Float, forceHistory: Bool, anchorX: Float, anchorY: Float) {
+        guard velocityPxPerSec.isFinite, abs(velocityPxPerSec) >= Self.minStartVelocityPxPerSec else {
+            stop()
+            return
+        }
+        self.velocityPxPerSec = velocityPxPerSec
+        self.forceHistory = forceHistory
+        self.anchorX = anchorX
+        self.anchorY = anchorY
+        self.isActive = true
+    }
+
+    func stop() {
+        isActive = false
+        velocityPxPerSec = 0
+    }
+
+    func step(dt: Double) -> Float {
+        guard isActive, dt.isFinite, dt > 0 else { return 0 }
+        let clampedDt = min(dt, Self.maxStepDt)
+        let dtMs = Float(clampedDt * 1000.0)
+        let decay = powf(Self.decelerationRatePerMs, dtMs)
+        let lnRate = logf(Self.decelerationRatePerMs)
+        let distanceY = velocityPxPerSec * ((decay - 1.0) / (lnRate * 1000.0))
+        velocityPxPerSec *= decay
+        if abs(velocityPxPerSec) < Self.stopVelocityPxPerSec {
+            stop()
+        }
+        return distanceY
+    }
+}

@@ -33,6 +33,33 @@ private func runScrollAccumulatorTests() {
     expect(acc.consume(distanceY: 19, destination: .remote) == 0, "reset clears remainder")
 }
 
+private func runScrollMomentumTests() {
+    let momentum = TerminalScrollMomentum()
+    momentum.start(velocityPxPerSec: 100, forceHistory: true, anchorX: 0, anchorY: 0)
+    expect(!momentum.isActive, "ignores sub-threshold velocity")
+
+    momentum.start(velocityPxPerSec: -2000, forceHistory: true, anchorX: 10, anchorY: 20)
+    expect(momentum.isActive, "activates above threshold")
+    let d1 = momentum.step(dt: 1.0 / 60.0)
+    let v1 = abs(momentum.velocityPxPerSec)
+    let d2 = momentum.step(dt: 1.0 / 60.0)
+    let v2 = abs(momentum.velocityPxPerSec)
+    expect(d1 < 0 && d2 < 0, "preserves negative velocity sign")
+    expect(abs(d2) < abs(d1) && v2 < v1, "decelerates monotonically")
+
+    var ticks = 0
+    while momentum.isActive && ticks < 500 {
+        _ = momentum.step(dt: 1.0 / 60.0)
+        ticks += 1
+    }
+    expect(!momentum.isActive && ticks > 0 && ticks < 500, "stops cleanly after deceleration")
+
+    momentum.start(velocityPxPerSec: 1500, forceHistory: false, anchorX: 0, anchorY: 0)
+    expect(momentum.isActive, "re-activates for stop test")
+    momentum.stop()
+    expect(!momentum.isActive && momentum.velocityPxPerSec == 0, "stop halts immediately")
+}
+
 private func runTransportResolverTests() {
     let p1 = ProxyProfile(id: "px1", name: "Local", kind: .socks5, host: "127.0.0.1", port: 1080)
     let hop1 = ConnectionProfile(id: "h1", name: "Bastion1", host: "b1.example", user: "u", port: 22, proxyId: "px1")
@@ -126,6 +153,7 @@ enum LogicTestsMain {
     static func main() {
         runTerminalZoomTests()
         runScrollAccumulatorTests()
+        runScrollMomentumTests()
         runTransportResolverTests()
         runAppUpdateParserTests()
         runReconnectTests()

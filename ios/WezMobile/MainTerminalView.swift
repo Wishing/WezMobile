@@ -514,6 +514,38 @@ struct MainTerminalView: View {
                     terminalViewport
                         .padding(.bottom, session.terminalReady ? SharedThemeTokens.extraKeysHeightDp : 0)
                         .ignoresSafeArea(.keyboard, edges: .bottom)
+                    if session.historyOffset > 0 {
+                        HStack {
+                            Spacer()
+                            Button {
+                                if let trigger = scrollToBottomTrigger {
+                                    trigger()
+                                } else {
+                                    let offset = RustBridge.scrollToBottom()
+                                    session.historyOffset = offset
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "arrow.down")
+                                        .font(.system(size: 12, weight: .bold))
+                                    Text(L10n.tr("history_live_button"))
+                                        .font(.system(size: 12, weight: .semibold))
+                                }
+                                .foregroundStyle(TerminalTheme.inkOnAccent)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 34)
+                                .background(Capsule().fill(TerminalTheme.cyan.opacity(0.94)))
+                                .shadow(color: .black.opacity(0.45), radius: 8, y: 3)
+                                .padding(.top, 12)
+                                .padding(.leading, 14)
+                                .padding(.trailing, 10)
+                                .padding(.bottom, 8)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.bottom, session.terminalReady ? SharedThemeTokens.extraKeysHeightDp : 0)
+                    }
                     if session.terminalReady {
                         TerminalKeyboardView(
                             model: keyboard,
@@ -840,6 +872,11 @@ struct MainTerminalView: View {
                             showKeyboardTrigger = trigger
                         }
                     },
+                    onScrollToBottomReady: { trigger in
+                        DispatchQueue.main.async {
+                            scrollToBottomTrigger = trigger
+                        }
+                    },
                     onMarkedTextChanged: { text in
                         DispatchQueue.main.async {
                             session.markedText = text
@@ -898,35 +935,6 @@ struct MainTerminalView: View {
                     }
                     .allowsHitTesting(false)
                     .transition(.opacity)
-                }
-
-                if session.historyOffset > 0 {
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Spacer()
-                            Button {
-                                let offset = RustBridge.scrollToBottom()
-                                session.historyOffset = offset
-                                scrollToBottomTrigger?()
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "arrow.down")
-                                        .font(.system(size: 11, weight: .bold))
-                                    Text(L10n.tr("history_live_button"))
-                                        .font(.system(size: 11, weight: .semibold))
-                                }
-                                .foregroundStyle(TerminalTheme.inkOnAccent)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Capsule().fill(TerminalTheme.cyan.opacity(0.92)))
-                                .shadow(color: .black.opacity(0.45), radius: 8, y: 3)
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.trailing, 10)
-                            .padding(.bottom, 8)
-                        }
-                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

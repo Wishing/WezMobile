@@ -102,8 +102,9 @@ Ensure OpenSSH Server (`sshd`) and WezTerm (`wezterm-mux-server`) are installed 
 
 ## Releases
 
-### Current Release: `v0.5.2`
-- **iOS Chinese & CJK IME Input**: Upgraded the iOS terminal view to full `UITextInput` composition with a live pre-edit bar and atomic UTF-8 output, enabling Pinyin, Wubi, handwriting, and third-party Chinese keyboards on iPhone.
+### Current Release: `v0.5.3`
+- **iOS Smooth Momentum Scrolling**: Added native iOS deceleration physics (`60–120Hz` ProMotion), touch-to-brake without accidentally opening the keyboard, synced scroll step size on pinch zoom, and consistent history scrollback behavior.
+- **iOS Scroll-to-Bottom Button Polish**: Enlarged the jump-to-bottom pill and touch target to prevent accidental taps through to the terminal keyboard, and kept it positioned cleanly above the Extra Keys bar even when the keyboard is open.
 
 ---
 

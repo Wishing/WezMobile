@@ -72,6 +72,10 @@ final class TerminalMetalView: UIView, UITextInput, UIGestureRecognizerDelegate 
     private var surfaceAttached = false
     private var lastSurfaceSize: CGSize = .zero
     private let scrollAccumulator = TerminalScrollAccumulator()
+    private let scrollMomentum = TerminalScrollMomentum()
+    private var viewportOffset: Int32 = 0
+    private var oneFingerForceHistory = false
+    private var suppressNextTap = false
     private var pinchStartPercent: Int = TerminalZoom.defaultPercent
     private var currentZoomPercent: Int = TerminalZoom.load()
     private var activeLongPressMode: TerminalSelectionController.MenuMode = .normal
@@ -186,30 +190,78 @@ final class TerminalMetalView: UIView, UITextInput, UIGestureRecognizerDelegate 
 
     // MARK: - Gestures
 
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        if scrollMomentum.isActive {
+            suppressNextTap = true
+            stopMomentum()
+        } else {
+            suppressNextTap = false
+        }
+    }
+
+    private func stopMomentum() {
+        scrollMomentum.stop()
+        scrollAccumulator.reset()
+    }
+
+    @discardableResult
+    private func applyScrollRows(_ deltaRows: Int32) -> Bool {
+        let before = viewportOffset
+        let after = RustBridge.scrollByRows(deltaRows)
+        viewportOffset = after
+        onHistoryOffsetChanged?(after)
+        return after != before
+    }
+
     @objc private func handleOneFingerPan(_ gesture: UIPanGestureRecognizer) {
         let scale = max(pixelScale, 1.0)
+        guard surfaceAttached && isSelectionActiveProvider?() != true else {
+            if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
+                stopMomentum()
+            }
+            return
+        }
         switch gesture.state {
         case .began:
-            scrollAccumulator.reset()
+            stopMomentum()
+            suppressNextTap = false
+            oneFingerForceHistory = (viewportOffset > 0)
         case .changed:
             let translation = gesture.translation(in: self)
             gesture.setTranslation(.zero, in: self)
             let deltaYPx = Float(-translation.y * scale)
-            let rows = scrollAccumulator.consume(distanceY: deltaYPx, destination: .remote)
-            if rows != 0 {
-                let loc = gesture.location(in: self)
-                let handled = RustBridge.remoteMouseWheel(
-                    x: Float(loc.x * scale),
-                    y: Float(loc.y * scale),
-                    delta: Int32(rows)
-                )
-                if !handled {
-                    let offset = RustBridge.scrollByRows(Int32(-rows))
-                    onHistoryOffsetChanged?(offset)
+            if oneFingerForceHistory || viewportOffset > 0 {
+                let rows = scrollAccumulator.consume(distanceY: deltaYPx, destination: .history)
+                if rows != 0 {
+                    _ = applyScrollRows(Int32(rows))
+                }
+            } else {
+                let rows = scrollAccumulator.consume(distanceY: deltaYPx, destination: .remote)
+                if rows != 0 {
+                    let loc = gesture.location(in: self)
+                    let handled = RustBridge.remoteMouseWheel(
+                        x: Float(loc.x * scale),
+                        y: Float(loc.y * scale),
+                        delta: Int32(rows)
+                    )
+                    if !handled {
+                        _ = applyScrollRows(Int32(-rows))
+                    }
                 }
             }
-        case .ended, .cancelled, .failed:
+        case .ended:
+            let velocity = gesture.velocity(in: self)
+            let loc = gesture.location(in: self)
             scrollAccumulator.reset()
+            scrollMomentum.start(
+                velocityPxPerSec: Float(-velocity.y * scale),
+                forceHistory: oneFingerForceHistory || viewportOffset > 0,
+                anchorX: Float(loc.x * scale),
+                anchorY: Float(loc.y * scale)
+            )
+        case .cancelled, .failed:
+            stopMomentum()
         default:
             break
         }
@@ -217,38 +269,81 @@ final class TerminalMetalView: UIView, UITextInput, UIGestureRecognizerDelegate 
 
     @objc private func handleTwoFingerPan(_ gesture: UIPanGestureRecognizer) {
         let scale = max(pixelScale, 1.0)
+        guard surfaceAttached && isSelectionActiveProvider?() != true else {
+            if gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed {
+                stopMomentum()
+            }
+            return
+        }
         switch gesture.state {
         case .began:
-            scrollAccumulator.reset()
+            stopMomentum()
+            suppressNextTap = false
         case .changed:
             let translation = gesture.translation(in: self)
             gesture.setTranslation(.zero, in: self)
             let deltaYPx = Float(-translation.y * scale)
             let rows = scrollAccumulator.consume(distanceY: deltaYPx, destination: .history)
             if rows != 0 {
-                let offset = RustBridge.scrollByRows(Int32(rows))
-                onHistoryOffsetChanged?(offset)
+                _ = applyScrollRows(Int32(rows))
             }
-        case .ended, .cancelled, .failed:
+        case .ended:
+            let velocity = gesture.velocity(in: self)
             scrollAccumulator.reset()
+            scrollMomentum.start(
+                velocityPxPerSec: Float(-velocity.y * scale),
+                forceHistory: true,
+                anchorX: 0,
+                anchorY: 0
+            )
+        case .cancelled, .failed:
+            stopMomentum()
         default:
             break
         }
     }
 
+    func stepMomentum(dt: Double) {
+        guard scrollMomentum.isActive else { return }
+        if !surfaceAttached || isSelectionActiveProvider?() == true {
+            stopMomentum()
+            return
+        }
+        let distanceY = scrollMomentum.step(dt: dt)
+        guard distanceY != 0 else { return }
+        if scrollMomentum.forceHistory || viewportOffset > 0 {
+            let rows = scrollAccumulator.consume(distanceY: distanceY, destination: .history)
+            if rows != 0 && !applyScrollRows(Int32(rows)) {
+                stopMomentum()
+            }
+        } else {
+            let rows = scrollAccumulator.consume(distanceY: distanceY, destination: .remote)
+            if rows != 0 && !RustBridge.remoteMouseWheel(x: scrollMomentum.anchorX, y: scrollMomentum.anchorY, delta: Int32(rows)) {
+                if !applyScrollRows(Int32(-rows)) {
+                    stopMomentum()
+                }
+            }
+        }
+    }
+
     func scrollToBottom() {
+        stopMomentum()
         let offset = RustBridge.scrollToBottom()
+        viewportOffset = offset
         onHistoryOffsetChanged?(offset)
     }
 
     @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
         switch gesture.state {
         case .began:
+            stopMomentum()
             pinchStartPercent = currentZoomPercent
         case .changed:
             let next = TerminalZoom.scalePercent(startPercent: pinchStartPercent, cumulativeScaleFactor: gesture.scale)
             if next != currentZoomPercent {
                 currentZoomPercent = next
+                let cell = TerminalZoom.cellSizePx(densityDpi: densityDpi, percent: next)
+                scrollAccumulator.updateStepPixels(Float(cell.height))
                 _ = RustBridge.setTerminalZoom(Int32(next))
                 onZoomChanged?(next)
             }
@@ -303,6 +398,10 @@ final class TerminalMetalView: UIView, UITextInput, UIGestureRecognizerDelegate 
     }
 
     @objc private func handleSingleTap(_ gesture: UITapGestureRecognizer) {
+        if suppressNextTap {
+            suppressNextTap = false
+            return
+        }
         if isSelectionActiveProvider?() == true {
             onSelectionClear?()
         } else if isTerminalReady {
@@ -642,6 +741,7 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
     var onHistoryOffsetChanged: ((Int32) -> Void)?
     var onKeyboardVisibilityChanged: ((Bool) -> Void)?
     var onShowKeyboardReady: ((@escaping () -> Void) -> Void)?
+    var onScrollToBottomReady: ((@escaping () -> Void) -> Void)?
     var onMarkedTextChanged: ((String) -> Void)?
 
     func makeCoordinator() -> Coordinator {
@@ -715,6 +815,9 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
         onShowKeyboardReady? { [weak metalView] in
             metalView?.becomeFirstResponder()
         }
+        onScrollToBottomReady? { [weak metalView] in
+            metalView?.scrollToBottom()
+        }
         context.coordinator.overlayView = overlay
         context.coordinator.keyboardObserver = KeyboardInsetObserver(
             hostView: container,
@@ -754,6 +857,7 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
         weak var overlayView: SelectionOverlayView?
         var keyboardObserver: KeyboardInsetObserver?
         private var displayLink: CADisplayLink?
+        private var lastTickTimestamp: CFTimeInterval?
 
         init(parent: TerminalSurfaceRepresentable) {
             self.parent = parent
@@ -765,7 +869,8 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
 
         func startDisplayLink() {
             guard displayLink == nil else { return }
-            let link = CADisplayLink(target: self, selector: #selector(handleTick))
+            let link = CADisplayLink(target: self, selector: #selector(handleTick(_:)))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
             link.add(to: .main, forMode: .common)
             displayLink = link
         }
@@ -773,13 +878,20 @@ struct TerminalSurfaceRepresentable: UIViewRepresentable {
         func stopDisplayLink() {
             displayLink?.invalidate()
             displayLink = nil
+            lastTickTimestamp = nil
         }
 
         func setPaused(_ paused: Bool) {
             displayLink?.isPaused = paused
+            if paused {
+                lastTickTimestamp = nil
+            }
         }
 
-        @objc private func handleTick() {
+        @objc private func handleTick(_ link: CADisplayLink) {
+            let dt = lastTickTimestamp.map { link.timestamp - $0 } ?? (link.targetTimestamp - link.timestamp)
+            lastTickTimestamp = link.timestamp
+            metalView?.stepMomentum(dt: dt)
             parent.onFrameTick?()
             RustBridge.surfaceRedrawNeeded()
         }
